@@ -1,4 +1,4 @@
-# Makefile for the vaults contract.
+# Makefile for the vaults contract and the demo shielded token.
 #
 # Type `make` or `make help` to show the targets.
 #
@@ -11,13 +11,19 @@ OUT         := contracts/managed/$(CONTRACT)
 JS          := $(OUT)/contract/index.js
 KEYS        := $(OUT)/keys/claim.prover
 
+# The demo shielded token for the private vault tests.
+TOKEN_SRC   := contracts/demo-token.compact
+TOKEN_OUT   := contracts/managed/demo-token
+TOKEN_JS    := $(TOKEN_OUT)/contract/index.js
+TOKEN_KEYS  := $(TOKEN_OUT)/keys/mint.prover
+
 .DEFAULT_GOAL := help
 .PHONY: help install compile compile-fast env-up env-down wait-dust fund-wallets \
-        test-sim test test-local clean
+        compile-token compile-token-fast test-token-local test-sim test test-local clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
-	  awk 'BEGIN {FS = ":.*## "} {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+	  awk 'BEGIN {FS = ":.*## "} {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
 install: node_modules ## Install the dependencies
 
@@ -36,11 +42,25 @@ $(KEYS): $(SRC) | node_modules
 $(JS): $(SRC) | node_modules
 	compact compile --skip-zk $(SRC) $(OUT)
 
-compile: ## Compile the contract with proving keys
-	compact compile $(SRC) $(OUT)
+$(TOKEN_KEYS): $(TOKEN_SRC) | node_modules
+	compact compile $(TOKEN_SRC) $(TOKEN_OUT)
 
-compile-fast: ## Compile the contract without proving keys
+$(TOKEN_JS): $(TOKEN_SRC) | node_modules
+	compact compile --skip-zk $(TOKEN_SRC) $(TOKEN_OUT)
+
+compile: ## Compile all contracts with proving keys
+	compact compile $(SRC) $(OUT)
+	compact compile $(TOKEN_SRC) $(TOKEN_OUT)
+
+compile-fast: ## Compile all contracts without proving keys
 	compact compile --skip-zk $(SRC) $(OUT)
+	compact compile --skip-zk $(TOKEN_SRC) $(TOKEN_OUT)
+
+compile-token: ## Compile the demo token with proving keys
+	compact compile $(TOKEN_SRC) $(TOKEN_OUT)
+
+compile-token-fast: ## Compile the demo token without proving keys
+	compact compile --skip-zk $(TOKEN_SRC) $(TOKEN_OUT)
 
 # Local network in Docker.
 
@@ -58,15 +78,18 @@ fund-wallets: ## Fund the depositor, payee and outsider wallets (local network)
 
 # Tests.
 
-test-sim: $(JS) ## Quick tests: in memory, no Docker
+test-sim: $(JS) $(TOKEN_JS) ## Quick tests: in memory, no Docker
 	yarn test:sim
 
-test-local: $(KEYS) ## Devnet tests on a network that runs now (see env-up)
+test-local: $(KEYS) $(TOKEN_KEYS) ## Devnet tests on a network that runs now (see env-up)
 	yarn test:local
 
-test: $(KEYS) ## Full tests: start the network, test, stop the network
+test-token-local: $(TOKEN_KEYS) ## Demo token devnet tests only (network up, wallets funded)
+	yarn test:token:local
+
+test: $(KEYS) $(TOKEN_KEYS) ## Full tests: start the network, test, stop the network
 	yarn env:up
-	yarn wait:dust && yarn test:local; status=$$?; yarn env:down; exit $$status
+	yarn wait:dust && yarn fund:wallets && yarn test:local; status=$$?; yarn env:down; exit $$status
 
 clean: ## Delete the compile output
-	rm -rf $(OUT)
+	rm -rf $(OUT) $(TOKEN_OUT)

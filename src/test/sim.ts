@@ -17,6 +17,7 @@ import {
   type ConstructorContext,
   type ConstructorResult,
   type Effects,
+  type EncodedZswapLocalState,
   createCircuitContext,
   createConstructorContext,
   sampleContractAddress,
@@ -125,7 +126,7 @@ export class Sim<C extends SimContract<PS>, PS, L> {
   async call<K extends CircuitName<C>>(
     circuit: K,
     ...args: CircuitArgs<C, K>
-  ): Promise<{ result: CircuitResult<C, K>; ledger: L; effects: Effects }> {
+  ): Promise<{ result: CircuitResult<C, K>; ledger: L; effects: Effects; zswap: EncodedZswapLocalState }> {
     const context: CircuitContext<PS> = createCircuitContext({
       circuitId: circuit,
       contractAddress: this.address,
@@ -143,6 +144,12 @@ export class Sim<C extends SimContract<PS>, PS, L> {
       result: out.result as CircuitResult<C, K>,
       ledger: this.ledger(),
       effects: out.context.callContext.currentQueryContext.effects,
+      zswap: out.context.callContext.currentZswapLocalState ?? {
+        coinPublicKey: { bytes: new Uint8Array(32) },
+        currentIndex: 0n,
+        inputs: [],
+        outputs: [],
+      },
     };
   }
 }
@@ -184,4 +191,74 @@ export function paidByAddress(effects: Effects): Record<string, bigint> {
   const out: Record<string, bigint> = {};
   for (const { to, amount } of unshieldedPayments(effects)) out[to] = (out[to] ?? 0n) + amount;
   return out;
+}
+
+// Shielded effects.
+//
+// The effects of a call give only hashes: the nullifiers of spent coins, the
+// commitments of coins received and sent, and the mint amounts. The Zswap
+// local state of the call (`zswap` from call()) gives the coins themselves:
+// the inputs (coins that the contract spent) and the outputs (new coins, with
+// their recipient). A test reads the amounts and recipients from `zswap`.
+
+const toHex = (u: Uint8Array): string => Buffer.from(u).toString('hex');
+
+/** The shielded mints of one call: hex domain separator -> amount. */
+export function shieldedMints(effects: Effects): Record<string, bigint> {
+  return Object.fromEntries(effects.shieldedMints);
+}
+
+/** One new shielded coin that a call makes. */
+export interface ShieldedOutput {
+  /** Hex coin public key of the user, or hex address of the contract. */
+  to: string;
+  /** True if the recipient is a user (a coin public key). */
+  toUser: boolean;
+  /** Hex token color. */
+  color: string;
+  value: bigint;
+  /** The coin, in circuit argument form. */
+  coin: { nonce: Uint8Array; color: Uint8Array; value: bigint };
+}
+
+/** The new shielded coins of one call, with their recipients. */
+export function shieldedOutputs(zswap: EncodedZswapLocalState): ShieldedOutput[] {
+  return zswap.outputs.map(({ coinInfo, recipient }) => ({
+    to: toHex(recipient.is_left ? recipient.left.bytes : recipient.right.bytes),
+    toUser: recipient.is_left,
+    color: toHex(coinInfo.color),
+    value: coinInfo.value,
+    coin: { nonce: coinInfo.nonce, color: coinInfo.color, value: coinInfo.value },
+  }));
+}
+
+/**
+ * The shielded payouts to users in one call, as hex coin public key -> amount.
+ * If you give `color` (hex), only coins of that color count.
+ */
+export function shieldedPaidByRecipient(zswap: EncodedZswapLocalState, color?: string): Record<string, bigint> {
+  const out: Record<string, bigint> = {};
+  for (const o of shieldedOutputs(zswap)) {
+    if (!o.toUser || (color !== undefined && o.color !== color)) continue;
+    out[o.to] = (out[o.to] ?? 0n) + o.value;
+  }
+  return out;
+}
+
+/** The coins that the contract spent in one call (with their mt_index). */
+export function shieldedSpent(zswap: EncodedZswapLocalState): EncodedZswapLocalState['inputs'] {
+  return zswap.inputs;
+}
+
+/** The hashes in the shielded effects of one call, as hex strings. */
+export function shieldedHashes(effects: Effects): {
+  nullifiers: string[];
+  received: string[];
+  sent: string[];
+} {
+  return {
+    nullifiers: effects.claimedNullifiers.map(String),
+    received: effects.claimedShieldedReceives.map(String),
+    sent: effects.claimedShieldedSpends.map(String),
+  };
 }

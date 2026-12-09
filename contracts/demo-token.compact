@@ -1,0 +1,36 @@
+// Demo shielded token for the private vault tests. It is not part of the vault.
+//
+// A new local network has no shielded tokens. The tests mint coins of this
+// token to the test wallets. Any user can mint any amount to any wallet.
+// Do not deploy this contract as a real currency.
+//
+// The color is tokenType(pad(32, "linear-pay:demo-token:"), contract address).
+// Calculate it off chain with rawTokenType(domain, address).
+//
+// Privacy:
+// - The mint amount is public (it is in the mint effect).
+// - The recipient is not public. The recipient key and the nonce go only into
+//   the coin commitment. Thus the caller must give a new random nonce for each
+//   mint.
+// - The caller knows the nonce of the minted coin. Do not give the minted coin
+//   to the vault directly. Use a fresh coin (freshCoin in src/test/coins.ts).
+//   The wallet then pays for it from the minted coin.
+
+pragma language_version >= 0.23;
+
+import CompactStandardLibrary;
+
+// The number of mints. The devnet test reads it to make sure that a mint
+// is on chain.
+export ledger mintCount: Counter;
+
+// Mints `amount` of this contract's shielded token to the wallet `recipient`.
+export circuit mint(recipient: ZswapCoinPublicKey, amount: Uint<64>, nonce: Bytes<32>): [] {
+  mintShieldedToken(
+    pad(32, "linear-pay:demo-token:"),
+    disclose(amount),
+    disclose(nonce),
+    left<ZswapCoinPublicKey, ContractAddress>(disclose(recipient))
+  );
+  mintCount.increment(1);
+}

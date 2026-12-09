@@ -6,7 +6,10 @@
 // 2. Each wallet registers its NIGHT for DUST generation, to its own DUST
 //    address. The registration pays its fee from the DUST that the NIGHT made
 //    before, so the script waits for that DUST first.
-// 3. The script waits until each wallet has a spendable DUST coin.
+// 3. The script waits until each wallet has a spendable DUST coin, and a DUST
+//    balance of FUND_MIN_DUST SPECK or more (default 2 DUST). A new
+//    registration starts with less DUST than a contract deploy costs, and
+//    the balance increases with time.
 //
 // You can run it again. A wallet that has DUST already is not changed.
 // Local network only: the seeds are public.
@@ -33,6 +36,9 @@ const logger = pino({
 const STAR_PER_NIGHT = 1_000_000n;
 const NIGHT_PER_WALLET = BigInt(process.env['FUND_NIGHT'] ?? '1000') * STAR_PER_NIGHT;
 const TIMEOUT_MS = Number(process.env['FUND_TIMEOUT_MS'] ?? 600_000);
+const SPECK_PER_DUST = 1_000_000_000_000_000n;
+const MIN_DUST = BigInt(process.env['FUND_MIN_DUST'] ?? String(2n * SPECK_PER_DUST));
+const POLL_MS = 5_000;
 const ttl = () => new Date(Date.now() + 30 * 60_000);
 
 const config = getConfig();
@@ -57,6 +63,28 @@ function waitFor(w: MidnightWalletProvider, what: string, pred: (s: FacadeState)
       }),
     ),
   );
+}
+
+/**
+ * Waits until the wallet has a DUST balance of MIN_DUST or more. The balance
+ * increases with time, but the wallet state does not change, so this polls.
+ */
+async function waitForDustBalance(label: string, w: MidnightWalletProvider): Promise<FacadeState> {
+  const deadline = Date.now() + TIMEOUT_MS;
+  let lastLog = 0;
+  for (;;) {
+    const s = await w.wallet.waitForSyncedState();
+    const balance = s.dust.balance(new Date());
+    if (s.dust.availableCoins.length > 0 && balance >= MIN_DUST) return s;
+    if (Date.now() >= deadline) {
+      throw new Error(`${label}: DUST balance is ${balance} SPECK, not ${MIN_DUST}, after ${TIMEOUT_MS} ms`);
+    }
+    if (Date.now() - lastLog >= 30_000) {
+      logger.info(`${label}: wait for ${MIN_DUST} SPECK DUST (now ${balance})`);
+      lastLog = Date.now();
+    }
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
 }
 
 const opened: MidnightWalletProvider[] = [];
@@ -122,12 +150,12 @@ try {
     logger.info('All wallets have NIGHT already');
   }
 
-  // 2. and 3. Register for DUST, then wait for a spendable DUST coin.
+  // 2. and 3. Register for DUST, then wait for enough DUST to pay fees.
   for (const name of Object.keys(wallets) as TestWalletName[]) {
     await registerForDust(name, wallets[name]);
   }
   for (const name of Object.keys(wallets) as TestWalletName[]) {
-    const s = await waitFor(wallets[name], `${name} DUST`, (st) => st.dust.availableCoins.length > 0);
+    const s = await waitForDustBalance(name, wallets[name]);
     logger.info(
       `${name}: ${s.unshielded.balances[night] ?? 0n} STAR NIGHT, ` +
         `${s.dust.balance(new Date())} SPECK DUST, address ${wallets[name].unshieldedKeystore.getBech32Address().asString()}`,

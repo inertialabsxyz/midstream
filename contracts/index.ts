@@ -24,3 +24,25 @@ export const CompiledVaultsContract = CompiledContract.make(
   CompiledContract.withWitnesses(witnesses),
   CompiledContract.withCompiledFileAssets(zkConfigPath),
 );
+
+// The demo shielded token for the private vault tests (contracts/demo-token.compact).
+// It has no witnesses.
+export {
+  Contract as DemoTokenContract,
+  ledger as demoTokenLedger,
+  type Ledger as DemoTokenLedger,
+} from './managed/demo-token/contract/index.js';
+import { Contract as DemoTokenContractClass } from './managed/demo-token/contract/index.js';
+
+export const demoTokenZkConfigPath = path.resolve(currentDir, 'managed', 'demo-token');
+
+/** The domain separator that demo-token.compact mints with (without padding). */
+export const DEMO_TOKEN_DOMAIN = 'linear-pay:demo-token:';
+
+export const CompiledDemoTokenContract = CompiledContract.make(
+  'DemoTokenContract',
+  DemoTokenContractClass,
+).pipe(
+  CompiledContract.withVacantWitnesses,
+  CompiledContract.withCompiledFileAssets(demoTokenZkConfigPath),
+);
