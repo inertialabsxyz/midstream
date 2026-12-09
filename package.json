@@ -1,0 +1,55 @@
+{
+  "name": "linear-pay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "compile": "compact compile contracts/vaults.compact contracts/managed/escrow",
+    "compile:fast": "compact compile --skip-zk contracts/vaults.compact contracts/managed/escrow",
+    "test": "NODE_OPTIONS='--experimental-vm-modules' vitest run --exclude '**/*.sim.test.ts'",
+    "test:sim": "vitest run .sim.test.ts",
+    "test:local": "MIDNIGHT_NETWORK=local yarn test",
+    "test:preview": "MIDNIGHT_NETWORK=preview yarn test",
+    "test:preprod": "MIDNIGHT_NETWORK=preprod yarn test",
+    "env:up": "docker compose up -d --wait",
+    "env:down": "docker compose down",
+    "proof:up": "docker compose up -d --wait proof-server",
+    "proof:down": "docker compose stop proof-server",
+    "wait:dust": "vite-node scripts/wait-for-dust.ts",
+    "fund:wallets": "vite-node scripts/fund-wallets.ts",
+    "validate": "yarn env:up && yarn wait:dust && yarn test:local; status=$?; yarn env:down; exit $status"
+  },
+  "dependencies": {
+    "@midnight-ntwrk/midnight-js-protocol": "5.0.0",
+    "@midnight-ntwrk/midnight-js-http-client-proof-provider": "5.0.0",
+    "@midnight-ntwrk/midnight-js-indexer-public-data-provider": "5.0.0",
+    "@midnight-ntwrk/midnight-js-level-private-state-provider": "5.0.0",
+    "@midnight-ntwrk/midnight-js-node-zk-config-provider": "5.0.0",
+    "@midnight-ntwrk/midnight-js-contracts": "5.0.0",
+    "@midnight-ntwrk/testkit-js": "5.0.0",
+    "@midnight-ntwrk/wallet-sdk": "2.0.0",
+    "axios": "^1.15.0",
+    "pino": "^9.0.0",
+    "pino-pretty": "^13.0.0",
+    "rxjs": "^7.8.2",
+    "testcontainers": "^11.13.0",
+    "ws": "^8.14.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/ws": "^8.5.9",
+    "typescript": "^5.7.0",
+    "vite-node": "^6.0.0",
+    "vitest": "^4.1.11"
+  },
+  "resolutions": {
+    "@midnight-ntwrk/wallet-sdk": "1.2.0"
+  },
+  "packageManager": "yarn@1.22.22",
+  "resolutions": {
+    "effect": "3.22.4"
+  }
+}

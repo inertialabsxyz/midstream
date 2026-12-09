@@ -1,0 +1,250 @@
+// In-memory tests for the timed vault contract. They do not use a network or
+// proofs, and they complete in a few seconds:
+//
+//   make test-sim
+//
+// The devnet suite (vaults.test.ts) does the full flow with real proofs.
+
+import { randomBytes } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { Contract, ledger, pureCircuits } from '../../contracts';
+import { createVaultsPrivateState, witnesses } from '../../contracts';
+import { Sim, expectRejects, paidByAddress, unshieldedReceived } from './sim.js';
+
+const bytes32 = () => new Uint8Array(randomBytes(32));
+const userAddress = () => ({ bytes: bytes32() });
+const hex = (a: { bytes: Uint8Array }) => Buffer.from(a.bytes).toString('hex');
+
+const DEPOSITOR_SK = bytes32();
+const PAYEE = userAddress();
+const REFUND = userAddress();
+
+// The release period: 1000 seconds, so 1 second releases 0.1% of the total.
+const T0 = 1_800_000_000n;
+const START = T0 + 100n;
+const END = START + 1000n;
+const TOTAL = 1000n;
+
+const deploy = (w = witnesses) =>
+  Sim.deploy({ contract: new Contract(w), ledger, privateState: createVaultsPrivateState(DEPOSITOR_SK) });
+
+type VaultSim = Awaited<ReturnType<typeof deploy>>;
+
+/** Creates a vault at time T0 and gives its id. */
+const createVault = async (sim: VaultSim, total = TOTAL, start = START, end = END) =>
+  (await sim.at(T0).call('createVault', PAYEE, REFUND, total, start, end)).result;
+
+/** Runs a circuit at block time t, with `now` equal to t. */
+const claimAt = (sim: VaultSim, id: bigint, t: bigint) => sim.at(t).call('claim', id, t);
+const cancelAt = (sim: VaultSim, id: bigint, t: bigint) => sim.at(t).call('cancel', id, t);
+
+describe('timed vault (in memory)', () => {
+  describe('createVault', () => {
+    it('takes the NIGHT and records the vault', async () => {
+      const sim = await deploy();
+      const out = await sim.at(T0).call('createVault', PAYEE, REFUND, TOTAL, START, END);
+
+      expect(out.result).toBe(0n);
+      expect(unshieldedReceived(out.effects)).toBe(TOTAL);
+      const v = out.ledger.vaults.lookup(0n);
+      expect(v.payee.bytes).toEqual(PAYEE.bytes);
+      expect(v.refundTo.bytes).toEqual(REFUND.bytes);
+      expect(v.total).toBe(TOTAL);
+      expect(v.claimed).toBe(0n);
+      expect(v.start).toBe(START);
+      expect(v.end).toBe(END);
+      expect(out.ledger.nextVaultId).toBe(1n);
+    });
+
+    it('gives each vault a new id', async () => {
+      const sim = await deploy();
+      expect(await createVault(sim)).toBe(0n);
+      expect(await createVault(sim)).toBe(1n);
+      expect(sim.ledger().vaults.size()).toBe(2n);
+    });
+
+    it('stores a hash of the depositor key, not the key, and a different hash for each vault', async () => {
+      const sim = await deploy();
+      await createVault(sim);
+      await createVault(sim);
+      const d0 = sim.ledger().vaults.lookup(0n).depositor;
+      const d1 = sim.ledger().vaults.lookup(1n).depositor;
+      expect(d0).toEqual(pureCircuits.depositorKey(0n, DEPOSITOR_SK));
+      expect(d0).not.toEqual(DEPOSITOR_SK);
+      expect(d0).not.toEqual(d1);
+    });
+
+    it('rejects an amount of zero', async () => {
+      const sim = await deploy();
+      await expectRejects(() => createVault(sim, 0n), 'The amount must be greater than zero');
+    });
+
+    it('rejects an end time that is not after the start time', async () => {
+      const sim = await deploy();
+      await expectRejects(() => createVault(sim, TOTAL, START, START), 'The end time must be after the start time');
+      await expectRejects(() => createVault(sim, TOTAL, END, START), 'The end time must be after the start time');
+    });
+  });
+
+  describe('claim', () => {
+    it('pays nothing before the start time', async () => {
+      const sim = await deploy();
+      const id = await createVault(sim);
+      await expectRejects(() => claimAt(sim, id, START), 'Nothing is due');
+    });
+
+    it('pays the linear amount to the payee', async () => {
+      const sim = await deploy();
+      const id = await createVault(sim);
+      const out = await claimAt(sim, id, START + 250n);
+
+      expect(out.result).toBe(250n);
+      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 250n });
+      expect(out.ledger.vaults.lookup(id).claimed).toBe(250n);
+    });
+
+    it('pays only the new amount on a second claim', async () => {
+      const sim = await deploy();
+      const id = await createVault(sim);
+      await claimAt(sim, id, START + 250n);
+      const out = await claimAt(sim, id, START + 600n);
+
+      expect(out.result).toBe(350n);
+      expect(out.ledger.vaults.lookup(id).claimed).toBe(600n);
+    });
+
+    it('rejects a second claim when nothing more is due', async () => {
+      const sim = await deploy();
+      const id = await createVault(sim);
+      await claimAt(sim, id, START + 250n);
+      await expectRejects(() => claimAt(sim, id, START + 250n), 'Nothing is due');
+    });
+
+    it('pays the remainder at the end time and deletes the vault', async () => {
+      const sim = await deploy();
+      const id = await createVault(sim);
+      await claimAt(sim, id, START + 250n);
+      const out = await claimAt(sim, id, END + 5000n);
+
+      expect(out.result).toBe(750n);
+      expect(out.ledger.vaults.member(id)).toBe(false);
+    });
+
+    it('rounds down, and pays all of the total at the end', async () => {
+      const sim = await deploy();
+      const id = await createVault(sim, 10n, START, START + 3n);
+      expect((await claimAt(sim, id, START + 1n)).result).toBe(3n); // 10 * 1/3 = 3.33
+      expect((await claimAt(sim, id, START + 2n)).result).toBe(3n); // 10 * 2/3 = 6.67, minus 3
+      expect((await claimAt(sim, id, START + 3n)).result).toBe(4n); // 10, minus 6
+    });
+
+    it('lets any user start a claim, and still pays only the payee', async () => {
+      const sim = await deploy();
+      const id = await createVault(sim);
+      sim.privateState = createVaultsPrivateState(bytes32());
+      const out = await claimAt(sim, id, START + 500n);
+      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 500n });
+    });
+
+    it('rejects a time after the block time', async () => {
+      const sim = await deploy();
+      const id = await createVault(sim);
+      await expectRejects(() => sim.at(START + 100n).call('claim', id, START + 900n), 'The time is in the future');
+    });
+
+    it('rejects a vault that does not exist', async () => {
+      const sim = await deploy();
+      await expectRejects(() => claimAt(sim, 7n, START + 500n), 'No such vault');
+    });
+
+    it('rejects a divide witness that gives an incorrect result', async () => {
+      const lying: typeof witnesses = {
+        ...witnesses,
+        divide: (ctx, n, d) => {
+          const [ps, [q, r]] = witnesses.divide(ctx, n, d);
+          return [ps, [q + 100n, r]];
+        },
+      };
+      const sim = await deploy(lying);
+      const id = await createVault(sim);
+      await expectRejects(() => claimAt(sim, id, START + 250n), 'Incorrect division');
+    });
+  });
+
+  describe('cancel', () => {
+    it('before the start time, refunds all of it to the depositor', async () => {
+      const sim = await deploy();
+      const id = await createVault(sim);
+      const out = await cancelAt(sim, id, T0 + 10n);
+
+      expect(paidByAddress(out.effects)).toEqual({ [hex(REFUND)]: TOTAL });
+      expect(out.ledger.vaults.member(id)).toBe(false);
+    });
+
+    it('during the period, pays the payee what is due and refunds the remainder', async () => {
+      const sim = await deploy();
+      const id = await createVault(sim);
+      const out = await cancelAt(sim, id, START + 400n);
+
+      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 400n, [hex(REFUND)]: 600n });
+      expect(out.ledger.vaults.member(id)).toBe(false);
+    });
+
+    it('after a claim, pays the payee only the new amount', async () => {
+      const sim = await deploy();
+      const id = await createVault(sim);
+      await claimAt(sim, id, START + 250n);
+      const out = await cancelAt(sim, id, START + 400n);
+
+      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 150n, [hex(REFUND)]: 600n });
+    });
+
+    it('after the end time, pays all that remains to the payee', async () => {
+      const sim = await deploy();
+      const id = await createVault(sim);
+      await claimAt(sim, id, START + 250n);
+      const out = await cancelAt(sim, id, END + 1n);
+      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 750n });
+    });
+
+    it('rejects a caller that does not have the depositor key', async () => {
+      const sim = await deploy();
+      const id = await createVault(sim);
+      sim.privateState = createVaultsPrivateState(bytes32());
+      await expectRejects(() => cancelAt(sim, id, START + 400n), 'Only the depositor can cancel');
+      expect(sim.ledger().vaults.member(id)).toBe(true);
+    });
+
+    it('lets one depositor make vaults for different payees and cancel each one separately', async () => {
+      const sim = await deploy();
+      const payee2 = userAddress();
+      const first = await createVault(sim);
+      const second = (await sim.at(T0).call('createVault', payee2, REFUND, 500n, START, END)).result;
+
+      const out = await cancelAt(sim, first, START + 400n);
+      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 400n, [hex(REFUND)]: 600n });
+      expect(out.ledger.vaults.member(first)).toBe(false);
+
+      const v2 = out.ledger.vaults.lookup(second);
+      expect(v2.payee.bytes).toEqual(payee2.bytes);
+      expect((await claimAt(sim, second, START + 400n)).result).toBe(200n);
+      await cancelAt(sim, second, START + 500n);
+      expect(sim.ledger().vaults.isEmpty()).toBe(true);
+    });
+
+    it('rejects a key from a different vault', async () => {
+      const sim = await deploy();
+      await createVault(sim); // vault 0, depositor key
+      sim.privateState = createVaultsPrivateState(bytes32());
+      const other = await createVault(sim); // vault 1, other key
+      sim.privateState = createVaultsPrivateState(DEPOSITOR_SK);
+      await expectRejects(() => cancelAt(sim, other, START + 400n), 'Only the depositor can cancel');
+    });
+
+    it('rejects a time after the block time', async () => {
+      const sim = await deploy();
+      const id = await createVault(sim);
+      await expectRejects(() => sim.at(START).call('cancel', id, START + 900n), 'The time is in the future');
+    });
+  });
+});
