@@ -14,6 +14,7 @@
     "test": "NODE_OPTIONS='--experimental-vm-modules' vitest run --exclude '**/*.sim.test.ts'",
     "test:sim": "vitest run .sim.test.ts",
     "test:local": "MIDNIGHT_NETWORK=local yarn test",
+    "test:private:local": "MIDNIGHT_NETWORK=local NODE_OPTIONS='--experimental-vm-modules' vitest run src/test/private-vaults.test.ts",
     "test:token:local": "MIDNIGHT_NETWORK=local NODE_OPTIONS='--experimental-vm-modules' vitest run src/test/demo-token.test.ts",
     "test:preview": "MIDNIGHT_NETWORK=preview yarn test",
     "test:preprod": "MIDNIGHT_NETWORK=preprod yarn test",

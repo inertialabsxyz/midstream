@@ -19,7 +19,7 @@ import {
   encodeRawTokenType,
   encodeShieldedCoinInfo,
 } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-runtime';
-import { createShieldedCoinInfo, rawTokenType, ZswapOutput } from '@midnight-ntwrk/midnight-js-protocol/v9';
+import { createShieldedCoinInfo, rawTokenType, Transaction, ZswapOutput } from '@midnight-ntwrk/midnight-js-protocol/v9';
 
 /** A coin as a circuit takes it: the Compact type `ShieldedCoinInfo`. */
 export type ShieldedCoinArg = { nonce: Uint8Array; color: Uint8Array; value: bigint };
@@ -92,11 +92,24 @@ export function freshCoin(color: TokenColor | string, value: bigint): ShieldedCo
   return encodeShieldedCoinInfo(createShieldedCoinInfo(colorHex(color), value));
 }
 
-/** The part of a finalized transaction that `contractCoinMtIndex` reads. */
+/** The guaranteed Zswap outputs of a transaction. */
+type WithOutputs = { guaranteedOffer?: { outputs: readonly { commitment: string }[] } };
+
+/**
+ * The part of a finalized transaction that `contractCoinMtIndex` reads. In
+ * midnight-js 5.0.0, `tx` is a handle (`LedgerTransaction`), and you read it
+ * with `deserialize({ v9: Transaction })`. A decoded ledger transaction is
+ * also accepted.
+ */
 export interface TxWithOutputs {
   txId: string;
-  tx: { guaranteedOffer?: { outputs: readonly { commitment: string }[] } };
+  tx: WithOutputs | { deserialize(decoders: { v9: typeof Transaction }): unknown };
 }
+
+const decodedOutputs = (tx: TxWithOutputs['tx']): readonly { commitment: string }[] => {
+  const decoded = ('deserialize' in tx ? tx.deserialize({ v9: Transaction }) : tx) as WithOutputs;
+  return decoded.guaranteedOffer?.outputs ?? [];
+};
 
 /**
  * The Zswap Merkle tree index (`mt_index`) of `coin`, a coin that `tx` made
@@ -113,7 +126,7 @@ export async function contractCoinMtIndex(
   contractAddress: ContractAddress,
 ): Promise<bigint> {
   const expected = ZswapOutput.newContractOwned(decodeShieldedCoinInfo(coin), 0, contractAddress).commitment;
-  const position = (tx.tx.guaranteedOffer?.outputs ?? []).findIndex((o) => o.commitment === expected);
+  const position = decodedOutputs(tx.tx).findIndex((o) => o.commitment === expected);
   if (position < 0) throw new Error(`Transaction ${tx.txId} has no output for that coin to ${contractAddress}`);
   const query = `query ($id: HexEncoded!) { transactions(offset: { identifier: $id }) {
     ... on RegularTransaction { zswapStartIndex } } }`;

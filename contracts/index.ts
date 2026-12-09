@@ -46,3 +46,31 @@ export const CompiledDemoTokenContract = CompiledContract.make(
   CompiledContract.withVacantWitnesses,
   CompiledContract.withCompiledFileAssets(demoTokenZkConfigPath),
 );
+
+// The private timed vault (contracts/private-vaults.compact).
+export {
+  Contract as PrivateVaultsContract,
+  ledger as privateVaultsLedger,
+  pureCircuits as privateVaultsPureCircuits,
+  type Ledger as PrivateVaultsLedger,
+  type Note,
+  type Party,
+} from './managed/private-vaults/contract/index.js';
+export {
+  privateVaultsWitnesses,
+  createPrivateVaultsPrivateState,
+  random32,
+  type PrivateVaultsPrivateState,
+} from './private-vaults-witnesses.js';
+import { Contract as PrivateVaultsContractClass } from './managed/private-vaults/contract/index.js';
+import { privateVaultsWitnesses } from './private-vaults-witnesses.js';
+
+export const privateVaultsZkConfigPath = path.resolve(currentDir, 'managed', 'private-vaults');
+
+export const CompiledPrivateVaultsContract = CompiledContract.make(
+  'PrivateVaultsContract',
+  PrivateVaultsContractClass,
+).pipe(
+  CompiledContract.withWitnesses(privateVaultsWitnesses),
+  CompiledContract.withCompiledFileAssets(privateVaultsZkConfigPath),
+);
