@@ -99,10 +99,19 @@ export pure circuit noteCommitment(n: Note): Bytes<32> {
   );
 }
 
-// The nullifier of a note. It uses a different domain from the commitment.
-// Each note has a new salt, so each note has a different nullifier.
-export pure circuit noteNullifier(rho: Bytes<32>, salt: Bytes<32>): Bytes<32> {
-  return persistentHash<Vector<3, Bytes<32>>>([pad(32, "private-vault:nullifier"), rho, salt]);
+// The nullifier of a note, from its commitment `c` and `rho`. It uses a
+// different domain from the commitment.
+//
+// The nullifier is bound to the commitment, thus to all fields of the note.
+// Two different notes have different nullifiers, also if a caller gives them
+// the same rho and salt. Without this, a party could make a second note with
+// the rho and salt of a vault, spend it, and lock that vault for ever
+// (docs/AUDIT.md, LP-02).
+//
+// c is public (a leaf of `notes`), but rho is secret to the two parties.
+// Thus an observer cannot link a nullifier to its leaf.
+export pure circuit noteNullifier(c: Bytes<32>, rho: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<3, Bytes<32>>>([pad(32, "private-vault:nullifier"), c, rho]);
 }
 
 // The salt of the next note. Both parties can calculate it (plan.md 4.5).
@@ -154,7 +163,7 @@ circuit spendNote(now: Uint<64>): Note {
   // passes.
   assert(path.leaf == c, "The path is for a different note");
   assert(notes.checkRoot(disclose(merkleTreePathRoot<24, Bytes<32>>(path))), "Unknown note");
-  const nf = disclose(noteNullifier(n.rho, n.salt));
+  const nf = disclose(noteNullifier(c, n.rho));
   assert(!nullifiers.member(nf), "The note is already spent");
   nullifiers.insert(nf);
   checkNow(disclose(now));

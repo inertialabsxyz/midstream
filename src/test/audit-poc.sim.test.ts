@@ -111,8 +111,10 @@ describe('AUDIT-01 (fixed): a cancel with an old `now` cannot take what is due t
   });
 });
 
-describe('AUDIT-02: a party can freeze a vault with a note that has the same rho and salt', () => {
-  it('the payee makes a 1-unit vault with the rho and salt of vault A, cancels it, and A is locked', async () => {
+// LP-02 is fixed: the nullifier is bound to the note commitment. This is now
+// a regression test: it passes when the attack does NOT lock the vault.
+describe('AUDIT-02 (fixed): a note with the same rho and salt cannot lock a vault', () => {
+  it('the payee spends a 1-unit vault with the rho and salt of vault A, and A can still be claimed', async () => {
     const sim = await deployPrivate();
     const a = note();
     await create(sim, a);
@@ -122,10 +124,30 @@ describe('AUDIT-02: a party can freeze a vault with a note that has the same rho
     await create(sim, b);
     sim.privateState = createPrivateVaultsPrivateState(b, 1n);
     await sim.at(START).call('cancel', START);
-    // Now nobody can claim or cancel A: TOTAL is locked in the contract.
+    // A is not locked: the payee gets all of it at the end.
     sim.privateState = createPrivateVaultsPrivateState(a, 0n);
-    await expectRejects(() => sim.at(END).call('claim', END), 'The note is already spent');
-    await expectRejects(() => sim.at(END).call('cancel', END), 'The note is already spent');
+    const out = await sim.at(END).call('claim', END);
+    expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [hex(PAYEE.coinKey.bytes)]: TOTAL });
+  });
+
+  it('the same attack on a later note (after a claim) also fails', async () => {
+    const sim = await deployPrivate();
+    const a = note();
+    await create(sim, a);
+    sim.privateState = createPrivateVaultsPrivateState(a, 0n);
+    const a2 = (await sim.at(START + 100n).call('claim', START + 100n)).result;
+    const self = { coinKey: { bytes: bytes32() }, encKey: payeeKeys.publicKey };
+    const b = note({ total: 1n, coin: simCoin(1n, COLOR), payee: self, depositor: self, rho: a2.rho, salt: a2.salt });
+    await create(sim, b);
+    sim.privateState = createPrivateVaultsPrivateState(b, 1n);
+    await sim.at(START + 200n).call('cancel', START + 200n);
+    // The depositor can still cancel A2: 100 more is due to the payee, 800 is refunded.
+    sim.privateState = createPrivateVaultsPrivateState(a2, 0n);
+    const out = await sim.at(START + 200n).call('cancel', START + 200n);
+    expect(shieldedPaidByRecipient(out.zswap)).toEqual({
+      [hex(PAYEE.coinKey.bytes)]: 100n,
+      [hex(DEPOSITOR.coinKey.bytes)]: 800n,
+    });
   });
 });
 

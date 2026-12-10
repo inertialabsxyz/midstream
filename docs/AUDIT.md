@@ -28,11 +28,11 @@ has a strong privacy test with control cases.
 
 The audit found **one Critical** fault, **two High** faults and **three
 Medium** faults. The Critical fault (LP-01, F1 in `DESIGN.md`) is **fixed** in
-`54bd03a`. The two High faults are open, and they are not known to the
-project documents:
+`54bd03a`. The two High faults were not known to the project documents:
 
 1. A party can **lock a vault permanently** for a very small cost, because the
-   nullifier is not bound to the note (LP-02).
+   nullifier is not bound to the note (LP-02). **Fixed** after `0721804`
+   (not committed yet).
 2. The **chain scan accepts a false vault** as a payment to the payee: the
    payout key and the token are not checked (LP-03).
 
@@ -41,7 +41,7 @@ project documents:
 | ID | Title | Severity | Demo blocker | Status |
 |---|---|---|---|---|
 | LP-01 | A depositor cancels with an old `now` and takes what is due to the payee (both vaults) | **Critical** | Yes | **Fixed** in `54bd03a`. Verified |
-| LP-02 | A party can lock a private vault permanently with a note that has the same `rho` and `salt` | **High** | Yes | Open |
+| LP-02 | A party can lock a private vault permanently with a note that has the same `rho` and `salt` | **High** | Yes | **Fixed** (not committed yet). Verified |
 | LP-03 | The scan reports a payee vault that pays a different key, or that holds a worthless token | **High** | Yes | Open |
 | LP-04 | A payout to the other party cannot be built from the on-chain data: the zswap encryption keys are missing | Medium | Yes | Open |
 | LP-05 | `encryptionKeysFromSeed` accepts a mnemonic and makes a key that anyone can calculate | Medium | Yes, if mnemonics are used | Open |
@@ -113,8 +113,9 @@ These were given by the project owner or come from the project documents:
 4. A proof of concept for each finding that can be shown in memory
    (`src/test/audit-poc.sim.test.ts`).
 5. After the rebase (`54bd03a`): a re-run of the tests. LP-01 is fixed, and its
-   tests are now regression tests. The tests for LP-02, LP-03 and LP-05 show
-   that those faults are still present.
+   tests are now regression tests.
+6. After the LP-02 fix: the AUDIT-02 tests are regression tests. The tests for
+   LP-03 and LP-05 show that those faults are still present.
 
 The devnet tests were not run. No finding depends on a real proof.
 
@@ -203,7 +204,7 @@ vaults in it.
 | Severity | **High** |
 | Demo blocker | Yes |
 | Location | `contracts/private-vaults.compact:102-104` (`noteNullifier`), `:140-142` (`spendNote`), `:160-170` (`createVault`) |
-| Status | Open. Not in the project documents |
+| Status | **Fixed** in the working tree after `0721804` (not committed yet). Verified on 2026-12-10 |
 
 **Description.** The nullifier is `H("private-vault:nullifier", rho, salt)`.
 It does not depend on the rest of the note. `createVault` accepts any `rho` and
@@ -227,7 +228,31 @@ the vesting.
 **Attack (depositor).** The same, at any time. The depositor can use it as a
 threat ("accept less, or I lock the vault").
 
-**Evidence.** `AUDIT-02` passes on `a591deb` and on `54bd03a`.
+**Evidence.** On `a591deb` and `54bd03a`, the attack locked vault A: `claim`
+and `cancel` of A failed with "The note is already spent".
+
+**Verification of the fix.**
+
+- `noteNullifier(c, rho)` = `H("private-vault:nullifier", c, rho)`, with
+  `c = noteCommitment(n)` (`contracts/private-vaults.compact:113`).
+  `spendNote` uses the `c` that it already calculated for the Merkle path
+  check. `nullifierOf` in `contracts/private-vaults-tracking.ts` agrees with
+  it.
+- The AUDIT-02 tests are now regression tests. The attack on the first note
+  and on a later note (after a claim) no longer locks the vault: the payee
+  can claim A at the end, and the depositor can cancel A2. On the old
+  contract, both tests fail with "The note is already spent".
+- A new sim test shows that two notes with the same `rho` and `salt` have
+  different nullifiers, and that a change to one field changes the
+  nullifier.
+- The circuit size does not change: `claim` k=16 (53,127 rows), `cancel`
+  k=17 (87,891 rows), the same as before.
+- All 120 sim tests pass. The devnet tests and the privacy proof were not run
+  again. Run `make test` before the deploy: the proving keys change.
+
+**Remaining action.** The change is not compatible with a contract that is
+deployed now. Deploy a new contract. Update the nullifier formula in
+`THREAT-MODEL.md` (it is not in this repository).
 
 **Recommendation.** Bind the nullifier to the note commitment, so that each
 nullifier has one note only:
@@ -466,8 +491,8 @@ check the contract state root against a node that the user trusts.
 (only a party knows it, and it must pay the coin again) replaces the sealed
 note. The effect is small (only a party can do it), but
 `assert(!inbox.member(c), …)` makes the rule explicit. Note that this adds a
-ledger read, which can add conflicts (lessons 3.3). Fix LP-02 first: it
-removes the only reason to make two notes with related data.
+ledger read, which can add conflicts (lessons 3.3). LP-02 is fixed, so a
+second note with related data can no longer lock a vault.
 
 ### LP-11. Note tree capacity and history growth
 
@@ -587,7 +612,7 @@ user backs up.
 Before the Preprod demo:
 
 1. Deploy only a contract built from `54bd03a` or later (LP-01, fixed).
-2. Bind the nullifier to the commitment (LP-02).
+2. Bind the nullifier to the commitment (LP-02, fixed).
 3. Check both keys of the role and the token color in the scan (LP-03).
 4. Put the zswap encryption keys in the note and the address, and test the
    cross-party payouts with on-chain data only (LP-04).
@@ -610,8 +635,8 @@ make compile-fast
 npx vitest run src/test/audit-poc.sim.test.ts
 ```
 
-For LP-02, LP-03 and LP-05, a test passes when the fault is present. For
-LP-01 (fixed), a test passes when the attack is rejected.
+For LP-03 and LP-05, a test passes when the fault is present. For LP-01 and
+LP-02 (fixed), a test passes when the attack fails.
 
 | Test | Finding | On `a591deb` | On `54bd03a` |
 |---|---|---|---|
@@ -619,7 +644,8 @@ LP-01 (fixed), a test passes when the attack is rejected.
 | AUDIT-01 private vault: `block - 600` rejected, `block - 599` pays 301 / 699 | LP-01 | Fail | Pass |
 | AUDIT-01 NIGHT vault: attack with `now = start` is rejected | LP-01 | Fail (attack worked) | Pass (fixed) |
 | AUDIT-01 NIGHT vault: `block - 600` rejected, `block - 599` pays 301 / 699 | LP-01 | Fail | Pass |
-| AUDIT-02 payee locks vault A with a 1-unit vault B | LP-02 | Pass (fault) | Pass (fault) |
+| AUDIT-02 a 1-unit vault B with A's `rho`/`salt` does not lock A | LP-02 | Fail (vault locked) | Fail (vault locked). Pass after the LP-02 fix |
+| AUDIT-02 the same attack on a later note does not lock it | LP-02 | Fail (vault locked) | Fail (vault locked). Pass after the LP-02 fix |
 | AUDIT-03 payee role for a vault that pays the depositor | LP-03 | Pass (fault) | Pass (fault) |
 | AUDIT-03 any token color is accepted | LP-03 | Pass (fault) | Pass (fault) |
 | AUDIT-04 two mnemonics give the same key | LP-05 | Pass (fault) | Pass (fault) |

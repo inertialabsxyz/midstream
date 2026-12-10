@@ -92,10 +92,10 @@ Main design decisions:
 | Decision | Value | Where |
 |---|---|---|
 | Token | Any shielded token (decision 7.1 a) | `createVault` takes any `ShieldedCoinInfo` |
-| Authorization | Knowledge of the note opening | `spendNote`, `contracts/private-vaults.compact:149` |
-| Who can cancel | The depositor and the payee, with one cancel circuit (decision 7.2 a) | `cancel`, `contracts/private-vaults.compact:220` |
-| Time of a call | The caller gives `now`. It must be in the 600 s before the block time (`maxNowDelay`) | `checkNow`, `contracts/private-vaults.compact:123` |
-| Note tree depth | 24 (decision 7.3) | `contracts/private-vaults.compact:75`, `:87`, `:156` |
+| Authorization | Knowledge of the note opening | `spendNote`, `contracts/private-vaults.compact:158` |
+| Who can cancel | The depositor and the payee, with one cancel circuit (decision 7.2 a) | `cancel`, `contracts/private-vaults.compact:229` |
+| Time of a call | The caller gives `now`. It must be in the 600 s before the block time (`maxNowDelay`) | `checkNow`, `contracts/private-vaults.compact:132` |
+| Note tree depth | 24 (decision 7.3) | `contracts/private-vaults.compact:75`, `:87`, `:165` |
 | History of the tree | Never reset (decision 7.4 a) | No `resetHistory` call |
 | Delivery to the payee | Sealed note in the contract `inbox` | `contracts/private-vaults-delivery.ts` |
 | Next note after a claim | Calculated from public data, no message | `contracts/private-vaults-tracking.ts` |
@@ -171,25 +171,33 @@ Source: `contracts/private-vaults.compact:53-81`,
 
 | Rule | Where it is enforced |
 |---|---|
-| `coin.value == total - claimed` | `createVault` checks `coin.value == total` and `claimed == 0` (`:180-181`). `claim` makes the next coin from the change of the payout, so the rule stays true |
-| `total > 0` | `createVault`, `:178` |
-| `end > start` | `createVault`, `:179` |
+| `coin.value == total - claimed` | `createVault` checks `coin.value == total` and `claimed == 0` (`:189-190`). `claim` makes the next coin from the change of the payout, so the rule stays true |
+| `total > 0` | `createVault`, `:187` |
+| `end > start` | `createVault`, `:188` |
 | `rho` is random, from the depositor | DApp: `random32()`, `contracts/private-vaults-witnesses.ts:51`. The circuit does not check it |
 | The first `salt` is random | DApp: `random32()`. The circuit does not check it |
-| The next `salt` is `nextSalt(rho, salt)` | `claim`, `:212` |
+| The next `salt` is `nextSalt(rho, salt)` | `claim`, `:221` |
 
 ### 3.2 Hash functions
 
 | Value | Formula | Code |
 |---|---|---|
 | Note commitment | `persistentCommit([pad(32,"private-vault:note"), coin, total, claimed, start, end, payee, depositor, rho], salt)` | `noteCommitment`, `:95` |
-| Nullifier | `persistentHash([pad(32,"private-vault:nullifier"), rho, salt])` | `noteNullifier`, `:104` |
-| Next salt | `persistentHash([pad(32,"private-vault:salt"), rho, salt])` | `nextSalt`, `:109` |
+| Nullifier | `persistentHash([pad(32,"private-vault:nullifier"), c, rho])`, with `c = noteCommitment(n)` | `noteNullifier`, `:113` |
+| Next salt | `persistentHash([pad(32,"private-vault:salt"), rho, salt])` | `nextSalt`, `:118` |
 | Change coin nonce | `upgradeFromTransient(transientHash([field("midnight:kernel:nonce_evolve/2"), degradeToTransient(nonce)]))` | Made by the compiler for `sendShielded`. Copied in `changeNonce`, `contracts/private-vaults-tracking.ts:39` |
 
 The commitment and the nullifier use different domains. Each note has a new
-salt. Thus each note has a different commitment and a different nullifier, and
-a nullifier does not show which commitment it spends.
+salt. Thus each note has a different commitment and a different nullifier.
+
+The nullifier is bound to the commitment, thus to all fields of the note. Two
+different notes always have different nullifiers, also if a caller gives them
+the same `rho` and `salt`. Before this rule, the nullifier was
+`H(rho, salt)`, and a party could make a second note with the `rho` and `salt`
+of a vault, spend it, and lock the vault for ever (`docs/AUDIT.md`, LP-02).
+
+`c` is public (a leaf of `notes`), but `rho` is secret to the two parties.
+Thus a nullifier does not show which commitment it spends.
 
 ### 3.3 The released amount
 
@@ -201,14 +209,14 @@ releasedAt(n, t) = 0                                     if t <= start
 
 The circuit gets the quotient from the `divide` witness and checks it:
 `r < duration` and `q * duration + r == numerator`
-(`contracts/private-vaults.compact:130-144`). The DApp uses the same formula in
+(`contracts/private-vaults.compact:139-153`). The DApp uses the same formula in
 `releasedAt`, `contracts/private-vaults-tracking.ts:48`.
 
 ### 3.4 The time of a call
 
 A circuit cannot read the block time. It can only compare the block time with
 a value. Thus the caller gives `now`, and `checkNow`
-(`contracts/private-vaults.compact:123`) makes two checks:
+(`contracts/private-vaults.compact:132`) makes two checks:
 
 | Check | Error | Stops |
 |---|---|---|
@@ -275,7 +283,7 @@ stateDiagram-v2
 (`src/private-vault-scan.ts:198-202`).
 
 When a note is spent, its nullifier is in `nullifiers`. A second spend of the
-same note fails with "The note is already spent" (`:158`).
+same note fails with "The note is already spent" (`:167`).
 
 ---
 
@@ -312,7 +320,7 @@ flowchart TB
   C1 -- no --> C5
 ```
 
-Source: `createVault`, `contracts/private-vaults.compact:177-187`.
+Source: `createVault`, `contracts/private-vaults.compact:186-196`.
 
 ### 6.2 Sequence
 
@@ -481,11 +489,11 @@ sequenceDiagram
 
 ```mermaid
 flowchart TB
-  subgraph Circuit["Lane: claim circuit (contracts/private-vaults.compact:191)"]
+  subgraph Circuit["Lane: claim circuit (contracts/private-vaults.compact:200)"]
     K1["n = noteOpening()<br/>c = noteCommitment(n)<br/>path = notePath(c)"]
     K2{"path.leaf == c?"}
     K3{"notes.checkRoot(root of path)?"}
-    K4["nf = noteNullifier(rho, salt)"]
+    K4["nf = noteNullifier(c, rho)"]
     K5{"nf not in nullifiers?"}
     K6["nullifiers.insert(nf)"]
     K7{"checkNow(now):<br/>block time - 600 < now <= block time?"}
@@ -516,7 +524,7 @@ flowchart TB
   end
 ```
 
-`spendNote` (`:149-162`) does the steps K1 to K7. `heldCoin` (`:165-172`) adds
+`spendNote` (`:158-171`) does the steps K1 to K7. `heldCoin` (`:174-181`) adds
 the `mt_index` from the `coinIndex` witness. An incorrect `mt_index` makes a
 coin spend that the chain rejects.
 
@@ -541,7 +549,7 @@ Source: `contracts/private-vaults-witnesses.ts:28-48`.
 
 ```mermaid
 flowchart TB
-  subgraph Circuit["Lane: cancel circuit (contracts/private-vaults.compact:220)"]
+  subgraph Circuit["Lane: cancel circuit (contracts/private-vaults.compact:229)"]
     X1["n = spendNote(now)<br/>released = releasedAt(n, now)"]
     X2["due = released - claimed<br/>(fails if negative)<br/>refund = total - released"]
     X3{"due == 0?"}
@@ -900,14 +908,14 @@ property.
 
 | ID | Property | Code | Test |
 |---|---|---|---|
-| V1 | The contract takes exactly `total` of the token at create | `:181`, `:183` | sim "takes the coin…" |
-| V2 | A claim pays only `released - claimed`, and only to `payee.coinKey` | `:194-201` | sim "pays the linear amount…", "lets any user with the note…" |
+| V1 | The contract takes exactly `total` of the token at create | `:190`, `:192` | sim "takes the coin…" |
+| V2 | A claim pays only `released - claimed`, and only to `payee.coinKey` | `:203-210` | sim "pays the linear amount…", "lets any user with the note…" |
 | V3 | A claim never pays more than `total` in sum | `releasedAt` ≤ total, `claimed` increases | sim "pays the remainder at the end…" |
-| V4 | A cancel pays `due` to the payee and `total - released` to the depositor; the sum is the coin value | `:220-239` | sim cancel tests (both parties) |
+| V4 | A cancel pays `due` to the payee and `total - released` to the depositor; the sum is the coin value | `:229-248` | sim cancel tests (both parties) |
 | V5 | The caller cannot change who gets the funds | Payouts use the keys from the note; the note is bound by its commitment | sim "lets any user with the note…" |
-| V6 | A note can be spent only one time | `:157-159` | sim "rejects a spent note…" |
-| V7 | `now` cannot be after the block time | `checkNow`, `:124` | sim "rejects a time after the block time" (claim and cancel, both vaults) |
-| V8 | `now` cannot be 600 s or more before the block time. Thus the depositor cannot take back what is due (F1) | `checkNow`, `:125`; NIGHT vault `contracts/vaults.compact:98` | sim "rejects a time that is maxNowDelay() or more before the block time…", "the depositor cannot cancel with an old time…" (both vaults) |
+| V6 | A note can be spent only one time | `:166-168` | sim "rejects a spent note…" |
+| V7 | `now` cannot be after the block time | `checkNow`, `:133` | sim "rejects a time after the block time" (claim and cancel, both vaults) |
+| V8 | `now` cannot be 600 s or more before the block time. Thus the depositor cannot take back what is due (F1) | `checkNow`, `:134`; NIGHT vault `contracts/vaults.compact:98` | sim "rejects a time that is maxNowDelay() or more before the block time…", "the depositor cannot cancel with an old time…" (both vaults) |
 
 ### 15.2 Authorization
 
@@ -915,7 +923,7 @@ property.
 |---|---|---|---|
 | V9 | Without the opening, no claim or cancel is possible | `spendNote` | sim "an outsider without the opening…" (3 tests) |
 | V10 | A changed field of the note fails | Commitment check | sim "incorrect opening" (each field) |
-| V11 | A path for a different leaf fails | `:155` | sim "rejects a path for a different leaf" |
+| V11 | A path for a different leaf fails | `:164` | sim "rejects a path for a different leaf" |
 | V12 | A proof against an old root is valid | `HistoricMerkleTree.checkRoot` | sim "accepts a claim with a proof against an old root…" |
 
 ### 15.3 Privacy
@@ -923,7 +931,8 @@ property.
 | ID | Property | Code | Test |
 |---|---|---|---|
 | V13 | No note field is in the public state or transactions | `disclose` only on commitment, nullifier, `now`, coin ops | `private-vault.privacy.test.ts` |
-| V14 | A nullifier does not show its commitment | Different domain, `:104` | sim "gives a nullifier that is different…" |
+| V14 | A nullifier does not show its commitment | Different domain, secret `rho`, `:113` | sim "gives a nullifier that is different…" |
+| V14a | Two different notes never have the same nullifier | `c` in the nullifier, `:113` | sim "gives different nullifiers to two notes with the same rho and salt (LP-02)", `audit-poc` AUDIT-02 |
 | V15 | All sealed notes have the same size | `SEALED_SIZE` | delivery sim tests |
 | V16 | The scan does not show the vault of interest to the indexer | `vaultCalls` reads all calls | Code review only |
 
@@ -976,7 +985,7 @@ vault. An old `now` in a claim, or in a payee cancel, only hurts the caller.
 **Fix:** `checkNow` also asserts `blockTimeLt(now + maxNowDelay())`, with
 `maxNowDelay() = 600` (section 3.4):
 
-- private vault: `contracts/private-vaults.compact:117-126`, called from
+- private vault: `contracts/private-vaults.compact:126-135`, called from
   `spendNote` (claim and cancel);
 - NIGHT vault: `contracts/vaults.compact:90-99`, called from `claim` and
   `cancel`.

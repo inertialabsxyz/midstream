@@ -31,6 +31,7 @@ const party = () => ({ coinKey: { bytes: bytes32() }, encKey: bytes32() });
 const COLOR = bytes32();
 const PAYEE = party();
 const DEPOSITOR = party();
+const PARTY_OTHER = party();
 const payeeHex = hex(PAYEE.coinKey.bytes);
 const depositorHex = hex(DEPOSITOR.coinKey.bytes);
 
@@ -47,7 +48,7 @@ type VaultLedger = ReturnType<typeof privateVaultsLedger>;
 /** True if the commitment of `note` is a leaf of the note tree. */
 const inTree = (l: VaultLedger, note: Note) => l.notes.findPathForLeaf(noteCommitment(note)) !== undefined;
 /** True if the nullifier of `note` is in the nullifier set (the note is spent). */
-const isSpent = (l: VaultLedger, note: Note) => l.nullifiers.member(noteNullifier(note.rho, note.salt));
+const isSpent = (l: VaultLedger, note: Note) => l.nullifiers.member(nullifierOf(note));
 
 const newNote = (total = TOTAL, start = START, end = END): Note => ({
   coin: simCoin(total, COLOR),
@@ -533,16 +534,26 @@ describe('private vault (in memory)', () => {
     it('gives a nullifier that is different from the commitment, rho and salt', async () => {
       const note = newNote();
       const c = noteCommitment(note);
-      const nf = noteNullifier(note.rho, note.salt);
+      const nf = noteNullifier(c, note.rho);
+      expect(nullifierOf(note)).toEqual(nf);
       expect(nf).not.toEqual(c);
       expect(nf).not.toEqual(note.rho);
       expect(nf).not.toEqual(note.salt);
       expect(c).not.toEqual(note.rho);
       expect(c).not.toEqual(note.salt);
       // The next note has a new salt, so it has a different nullifier.
-      expect(noteNullifier(note.rho, nextSalt(note.rho, note.salt))).not.toEqual(nf);
-      // The nullifier is not a hash in the commitment domain of the same values.
-      expect(noteNullifier(note.salt, note.rho)).not.toEqual(nf);
+      expect(nullifierOf({ ...note, salt: nextSalt(note.rho, note.salt) })).not.toEqual(nf);
+      // The order of the inputs is significant.
+      expect(noteNullifier(note.rho, c)).not.toEqual(nf);
+    });
+
+    it('gives different nullifiers to two notes with the same rho and salt (LP-02)', async () => {
+      const a = newNote();
+      const b = { ...newNote(1n), rho: a.rho, salt: a.salt };
+      expect(nullifierOf(b)).not.toEqual(nullifierOf(a));
+      // A change to any one field changes the nullifier.
+      expect(nullifierOf({ ...a, total: a.total + 1n })).not.toEqual(nullifierOf(a));
+      expect(nullifierOf({ ...a, payee: PARTY_OTHER })).not.toEqual(nullifierOf(a));
     });
   });
 
@@ -564,7 +575,7 @@ describe('private vault (in memory)', () => {
         expect(inTree(out.ledger, calc)).toBe(true);
         expect(isSpent(out.ledger, note)).toBe(true);
         expect(isSpent(out.ledger, calc)).toBe(false);
-        expect(nullifierOf(calc)).toEqual(noteNullifier(calc.rho, calc.salt));
+        expect(nullifierOf(calc)).toEqual(noteNullifier(noteCommitment(calc), calc.rho));
         note = calc;
       }
     });
@@ -625,7 +636,7 @@ describe('private vault (in memory)', () => {
       const { ledger: l2, result: next } = await claimAt(sim, START + 250n);
 
       // Control: the nullifier of the spent note is public on purpose.
-      expect(findInPublicState(l2, noteNullifier(note.rho, note.salt))).not.toBeNull();
+      expect(findInPublicState(l2, nullifierOf(note))).not.toBeNull();
       // Phase 5: the first commitment is the inbox key (it is also public in
       // the createVault transaction). The tree does not show its leaves: the
       // commitment of the note after a claim is not in public state.

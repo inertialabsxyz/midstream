@@ -68,4 +68,4 @@ export const noteAfterClaim = (n: Note, now: bigint): Note | undefined => {
 };
 
 /** The nullifier of a note (the pure circuit noteNullifier). */
-export const nullifierOf = (n: Note): Uint8Array => pureCircuits.noteNullifier(n.rho, n.salt);
+export const nullifierOf = (n: Note): Uint8Array => pureCircuits.noteNullifier(pureCircuits.noteCommitment(n), n.rho);
