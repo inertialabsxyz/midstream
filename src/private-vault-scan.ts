@@ -36,7 +36,7 @@ import { contractCoinMtIndex } from './test/coins.js';
  * A call of the vault contract, read from the indexer. `identifiers`: all
  * identifiers of the transaction (one for each intent).
  */
-export type VaultCall = { entryPoint: string; txId: string; identifiers: string[]; height: number; tx: unknown };
+export type VaultCall = { entryPoint: string; txId: string; identifiers: string[]; height: number; tx: unknown; raw: Uint8Array };
 
 const ACTIONS = `subscription ($address: HexEncoded!) {
   contractActions(address: $address, offset: { height: 0 }) {
@@ -82,6 +82,7 @@ export async function vaultCalls(indexerWs: string, contractAddress: string, idl
                 identifiers: a.transaction.identifiers ?? [],
                 height: a.transaction.block.height,
                 tx: Transaction.deserialize('signature', 'proof', 'binding', raw),
+                raw,
               });
             }
             clearTimeout(timer);

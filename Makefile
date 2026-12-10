@@ -26,7 +26,7 @@ PRIV_KEYS   := $(PRIV_OUT)/keys/claim.prover
 .DEFAULT_GOAL := help
 .PHONY: help install compile compile-fast env-up env-down wait-dust fund-wallets \
         compile-token compile-token-fast test-token-local \
-        compile-private compile-private-fast test-private-local test-sim test test-local clean
+        compile-private compile-private-fast test-private-local test-privacy-local test-sim test test-local clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -110,6 +110,9 @@ test-token-local: $(TOKEN_KEYS) ## Demo token devnet tests only (network up, wal
 
 test-private-local: $(TOKEN_KEYS) $(PRIV_KEYS) ## Private vault devnet tests only (network up, wallets funded)
 	yarn test:private:local
+
+test-privacy-local: $(TOKEN_KEYS) $(PRIV_KEYS) ## Private vault privacy proof only (network up, wallets funded)
+	yarn test:privacy:local
 
 test: $(KEYS) $(TOKEN_KEYS) $(PRIV_KEYS) ## Full tests: start the network, test, stop the network
 	yarn env:up
