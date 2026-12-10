@@ -1,4 +1,4 @@
-# linear-pay customer app
+# midstream customer app
 
 The customer app for the private vault (`contracts/private-vaults.compact`).
 It is for payers and payees. It has only the private vault. The developer UI

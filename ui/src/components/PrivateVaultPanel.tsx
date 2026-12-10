@@ -85,7 +85,7 @@ function NoteKeyCard({ keys, setKeys }: { keys: EncryptionKeys | null | undefine
         <div className="flex items-end gap-3">
           <div className="flex-1">
             <Field label="Restore from a backup">
-              <Input value={restore} onChange={(e) => setRestore(e.target.value)} placeholder="linear-pay-note-key-v1:…" />
+              <Input value={restore} onChange={(e) => setRestore(e.target.value)} placeholder="midstream-note-key-v1:…" />
             </Field>
           </div>
           <Button
@@ -111,7 +111,7 @@ function NoteKeyCard({ keys, setKeys }: { keys: EncryptionKeys | null | undefine
     <Card
       title="Note key and payment address"
       actions={
-        <Button variant="secondary" onClick={() => download(`linear-pay-note-key-${session.networkId}.txt`, backupText(keys))}>
+        <Button variant="secondary" onClick={() => download(`midstream-note-key-${session.networkId}.txt`, backupText(keys))}>
           Download backup
         </Button>
       }

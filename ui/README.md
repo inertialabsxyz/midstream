@@ -1,6 +1,6 @@
-# linear-pay UI
+# midstream UI
 
-The browser DApp for the linear-pay contracts: React 19, Vite 8 and
+The browser DApp for the midstream contracts: React 19, Vite 8 and
 Tailwind 4. A Midnight wallet (Lace, DApp Connector API 4.x) balances, signs
 and submits each transaction. The site is static: it has no server code.
 

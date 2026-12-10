@@ -1,4 +1,4 @@
-# linear-pay
+# midstream
 
 Timed vaults on Midnight. A depositor locks tokens for a payee. The amount
 that the payee can get increases linearly from a start time to an end time.

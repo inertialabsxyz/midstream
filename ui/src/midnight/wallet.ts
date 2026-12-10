@@ -14,7 +14,7 @@ export const NETWORKS = [
 
 /** The network that the Connect card shows first (VITE_NETWORK_ID, or the last choice). Default: the local devnet. */
 export const defaultNetworkId = (): string =>
-  localStorage.getItem('linear-pay:network') ?? import.meta.env.VITE_NETWORK_ID ?? 'undeployed';
+  localStorage.getItem('midstream:network') ?? import.meta.env.VITE_NETWORK_ID ?? 'undeployed';
 
 export const findWallets = (): InitialAPI[] =>
   Object.values(window.midnight ?? {}).filter(
@@ -45,7 +45,7 @@ export async function connectWallet(wallet: InitialAPI, networkId: string): Prom
   if (status.networkId !== networkId) {
     throw new Error(`The wallet is on ${status.networkId}, not on ${networkId}. Change the network in the wallet.`);
   }
-  localStorage.setItem('linear-pay:network', networkId);
+  localStorage.setItem('midstream:network', networkId);
   return api;
 }
 

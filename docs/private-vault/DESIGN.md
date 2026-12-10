@@ -1,6 +1,6 @@
-# linear-pay: system design
+# midstream: system design
 
-This document describes the committed code of linear-pay. Use it to verify the
+This document describes the committed code of midstream. Use it to verify the
 design. Each process has a diagram. Each rule has a reference to the code, in
 the form `file:line`.
 
@@ -40,7 +40,7 @@ F1 was a design fault. It is fixed (section 16).
 
 ## 1. System overview
 
-linear-pay has two timed vaults on Midnight. A depositor locks tokens for a
+midstream has two timed vaults on Midnight. A depositor locks tokens for a
 payee. The amount that the payee can get increases linearly from a start time
 to an end time.
 
@@ -848,7 +848,7 @@ part of the vault.
 
 - `mint(recipient, amount, nonce)` mints `amount` to the wallet `recipient`.
   Any user can mint any amount.
-- The color is `tokenType(pad(32, "linear-pay:demo-token:"), contract address)`.
+- The color is `tokenType(pad(32, "midstream:demo-token:"), contract address)`.
 - The caller must give a new random nonce for each mint.
 - The minter knows the nonce of the minted coin. Thus a test never gives the
   minted coin to the vault. It gives a fresh coin, and the wallet pays for it

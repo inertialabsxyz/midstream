@@ -1,4 +1,4 @@
-// The linear-pay browser DApp.
+// The midstream browser DApp.
 //
 // 1. Connect a Midnight wallet (DApp Connector API 4.x) on the network that the user chooses.
 // 2. Unlock the private state store with a passphrase.
@@ -27,7 +27,7 @@ export function App() {
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">linear-pay</h1>
+          <h1 className="text-2xl font-bold">midstream</h1>
           <p className="text-sm text-slate-600">
             Timed vaults on Midnight.{connected && ` Network: ${connected.networkId}`}
           </p>

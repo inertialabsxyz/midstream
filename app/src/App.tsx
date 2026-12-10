@@ -1,4 +1,4 @@
-// linear-pay: private payments that release over time.
+// midstream: private payments that release over time.
 //
 // 1. Connect a Midnight wallet (DApp Connector API 4.x).
 // 2. Make or type the passphrase of the encrypted store in this browser. The
@@ -58,7 +58,7 @@ export function App() {
 const Brand = () => (
   <div className="text-center">
     <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-700 text-xl font-bold text-white">lp</div>
-    <h1 className="text-3xl font-semibold tracking-tight">linear-pay</h1>
+    <h1 className="text-3xl font-semibold tracking-tight">midstream</h1>
     <p className="mt-2 text-stone-600">Private payments that release a little at a time.</p>
   </div>
 );
@@ -264,7 +264,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
           <div className="flex items-center gap-6">
             <button className="flex items-center gap-2" onClick={() => go('vaults')}>
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-700 text-sm font-bold text-white">lp</span>
-              <span className="font-semibold">linear-pay</span>
+              <span className="font-semibold">midstream</span>
             </button>
             <nav className="flex gap-1" aria-label="Main">
               {PAGES.map((p) => (

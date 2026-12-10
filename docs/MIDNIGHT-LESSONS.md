@@ -1,7 +1,7 @@
 # Building on Midnight: lessons, gotchas and best practices
 
 This document records what we learned when we built the escrow (NIGHT timed
-vault) and linear-pay (NIGHT vault and private shielded vault) projects on
+vault) and midstream (NIGHT vault and private shielded vault) projects on
 Midnight, from 2026-12-09 to 2026-12-10.
 
 Each item is a measured result or an observed failure. The evidence is in
@@ -361,7 +361,7 @@ DApp Connector API 4.1.0.
   has NIGHT. Do not register NIGHT that is registered.
 - **Each test suite must deploy its own token**, because the token address
   changes with each deploy.
-- Full devnet run time for linear-pay: about 28 minutes of tests, plus network
+- Full devnet run time for midstream: about 28 minutes of tests, plus network
   start, DUST wait and funding (about 40 minutes in total).
 
 ---
@@ -438,7 +438,7 @@ DApp Connector API 4.1.0.
 
 | Item | Status | What to do when it changes |
 |---|---|---|
-| midnight-ledger#903 (gas estimate) | Open, not triaged | Upgrade, run the races without the retry, close linear-pay issue #1 |
+| midnight-ledger#903 (gas estimate) | Open, not triaged | Upgrade, run the races without the retry, close midstream issue #1 |
 | Caller identity or BIP-340 verify in Compact | Not available | Add payee cancel to the escrow vault |
 | `HistoricMerkleTree` history growth | No limit | Add a prune circuit with a time limit if the state size becomes a problem |
 | `Misc` events end to end | Not verified in midnight-js 5.0.0 | Measure the circuit cost again |

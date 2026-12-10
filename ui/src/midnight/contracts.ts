@@ -43,4 +43,4 @@ export const PRIVATE_STATE_ID = {
 } as const;
 
 /** The domain separator that demo-token.compact mints with (contracts/index.ts). */
-export const DEMO_TOKEN_DOMAIN = 'linear-pay:demo-token:';
+export const DEMO_TOKEN_DOMAIN = 'midstream:demo-token:';

@@ -1,4 +1,4 @@
-# linear-pay: security audit report
+# midstream: security audit report
 
 | | |
 |---|---|
@@ -14,7 +14,7 @@
 
 ## 1. Summary
 
-linear-pay has two timed vaults (linear vesting) on Midnight:
+midstream has two timed vaults (linear vesting) on Midnight:
 
 - the **NIGHT vault** (`contracts/vaults.compact`), with public data;
 - the **private vault** (`contracts/private-vaults.compact`), a note-based

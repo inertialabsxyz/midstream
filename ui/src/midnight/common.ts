@@ -50,9 +50,9 @@ export async function contractStateData(providers: AnyProviders, address: string
 
 /** Remembers the contract address for each network in localStorage. A contract address is public. */
 export const savedAddress = {
-  get: (networkId: string, name: string): string | null => localStorage.getItem(`linear-pay:${networkId}:${name}`),
+  get: (networkId: string, name: string): string | null => localStorage.getItem(`midstream:${networkId}:${name}`),
   set: (networkId: string, name: string, address: string | null) => {
-    const key = `linear-pay:${networkId}:${name}`;
+    const key = `midstream:${networkId}:${name}`;
     if (address) localStorage.setItem(key, address);
     else localStorage.removeItem(key);
   },

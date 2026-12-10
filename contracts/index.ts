@@ -37,7 +37,7 @@ import { Contract as DemoTokenContractClass } from './managed/demo-token/contrac
 export const demoTokenZkConfigPath = path.resolve(currentDir, 'managed', 'demo-token');
 
 /** The domain separator that demo-token.compact mints with (without padding). */
-export const DEMO_TOKEN_DOMAIN = 'linear-pay:demo-token:';
+export const DEMO_TOKEN_DOMAIN = 'midstream:demo-token:';
 
 export const CompiledDemoTokenContract = CompiledContract.make(
   'DemoTokenContract',

@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 export const ALICE_SEED = '0000000000000000000000000000000000000000000000000000000000000001';
 
 const seedFor = (label: string): string =>
-  createHash('sha256').update(`linear-pay/private-vault/${label}`).digest('hex');
+  createHash('sha256').update(`midstream/private-vault/${label}`).digest('hex');
 
 export const TEST_WALLETS = {
   depositor: seedFor('depositor'),

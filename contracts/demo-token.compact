@@ -4,7 +4,7 @@
 // token to the test wallets. Any user can mint any amount to any wallet.
 // Do not deploy this contract as a real currency.
 //
-// The color is tokenType(pad(32, "linear-pay:demo-token:"), contract address).
+// The color is tokenType(pad(32, "midstream:demo-token:"), contract address).
 // Calculate it off chain with rawTokenType(domain, address).
 //
 // Privacy:
@@ -27,7 +27,7 @@ export ledger mintCount: Counter;
 // Mints `amount` of this contract's shielded token to the wallet `recipient`.
 export circuit mint(recipient: ZswapCoinPublicKey, amount: Uint<64>, nonce: Bytes<32>): [] {
   mintShieldedToken(
-    pad(32, "linear-pay:demo-token:"),
+    pad(32, "midstream:demo-token:"),
     disclose(amount),
     disclose(nonce),
     left<ZswapCoinPublicKey, ContractAddress>(disclose(recipient))

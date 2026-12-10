@@ -13,7 +13,7 @@ import type { PrivateStateProvider } from '@midnight-ntwrk/midnight-js-types';
 import { levelPrivateStateProvider } from '@midnight-ntwrk/midnight-js-level-private-state-provider';
 import { validatePassword } from '@midnight-ntwrk/midnight-js-utils';
 
-export const DB_NAME = 'linear-pay-ui';
+export const DB_NAME = 'midstream-ui';
 
 /**
  * The provider checks the password only when it decrypts a value. A canary

@@ -2,7 +2,7 @@
 // address is public. Each network has its own contract address.
 import type { ProvingMode } from './providers';
 
-const key = (name: string) => `linear-pay-app:${name}`;
+const key = (name: string) => `midstream-app:${name}`;
 
 export const settings = {
   contractAddress: {

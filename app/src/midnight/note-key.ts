@@ -12,7 +12,7 @@ import { RESERVED_ADDRESS, openPrivateState } from './private-state';
 import type { Session } from './providers';
 
 const NOTE_KEY_ID = 'privateVaultNoteKey';
-const BACKUP_PREFIX = 'linear-pay-note-key-v1:';
+const BACKUP_PREFIX = 'midstream-note-key-v1:';
 
 type Stored = { secretKeyHex: string };
 

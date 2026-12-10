@@ -1,4 +1,4 @@
-// Vite configuration for the linear-pay customer app (private vaults only).
+// Vite configuration for the midstream customer app (private vaults only).
 //
 // Midnight-specific items (see docs/MIDNIGHT-LESSONS.md, section "Browser UI"):
 //   - publicDir: public/, with a link to the compiler output of the private

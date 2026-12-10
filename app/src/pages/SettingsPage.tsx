@@ -85,7 +85,7 @@ function RecoveryKey() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `linear-pay-recovery-key-${session.coinPublicKey.slice(0, 8)}.txt`;
+    a.download = `midstream-recovery-key-${session.coinPublicKey.slice(0, 8)}.txt`;
     a.click();
     URL.revokeObjectURL(url);
     setBackedUp(true);
@@ -139,7 +139,7 @@ function RecoveryKey() {
             />
           </Field>
           <Field label="Or paste the key">
-            <TextArea rows={3} spellCheck={false} placeholder="linear-pay-note-key-v1:…" value={text} onChange={(e) => setText(e.target.value)} />
+            <TextArea rows={3} spellCheck={false} placeholder="midstream-note-key-v1:…" value={text} onChange={(e) => setText(e.target.value)} />
           </Field>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setRestoring(false)}>

@@ -1,4 +1,4 @@
-// Vite configuration for the linear-pay browser DApp.
+// Vite configuration for the midstream browser DApp.
 //
 // Midnight-specific items (see docs/MIDNIGHT-LESSONS.md, section "Browser UI"):
 //   - publicDir: the compiler output. FetchZkConfigProvider gets
