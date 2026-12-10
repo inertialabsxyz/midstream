@@ -1,4 +1,4 @@
-// Devnet tests for the private timed vault, Phase 3 version (local network,
+// Devnet tests for the private timed vault, Phase 4 version (local network,
 // real proofs).
 //
 //   make env-up && make wait-dust && make fund-wallets
@@ -14,6 +14,10 @@
 // state store. A barrier in the proof provider holds each proved transaction
 // until all transactions of the race are proved, so that the wallets submit
 // them at almost the same time.
+//
+// Phase 4: the depositor cancels one vault and the payee cancels another.
+// The payout to the party that is not the caller needs its encryption key
+// in `additionalCoinEncPublicKeyMappings` (plan.md fact 18).
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { WebSocket } from 'ws';
@@ -431,37 +435,36 @@ describe('private vault, Phase 3 (devnet)', () => {
     });
   });
 
-  it('cancel with two payouts (measurement): pays the payee what is due and refunds the rest', async () => {
-    const start = nowSeconds() - 600n;
-    const note: Note = {
-      coin: freshCoin(color, TOTAL),
-      total: TOTAL,
-      claimed: 0n,
-      start,
-      end: start + 3600n,
-      payee: party(payee),
-      depositor: party(depositor),
-      rho: random32(),
-      salt: random32(),
-    };
-    await track(await call('createVault2', 'createVault', [note]), note);
+  // Phase 4: cancel by either party. Each vault started 10 minutes ago and
+  // ends in 50 minutes, so the cancel makes two payouts. The caller pays the
+  // fee in DUST, so the token balances change by exactly the payouts.
+  describe('cancel by either party (Phase 4)', () => {
+    const cancelBy = async (label: string, by: VaultsProviders) => {
+      const note = runningNote(depositor);
+      // Both parties have the note (Phase 5 delivers it; here the test gives it).
+      await track(await call(`${label}:create`, 'createVault', [note]), note, providers, payeeProviders);
 
-    const payeeBefore = await shieldedBalance(payee, color);
-    const depositorBefore = await shieldedBalance(depositor, color);
-    try {
-      await call('cancel', 'cancel', [nowSeconds()]);
-    } catch (e) {
-      record(`cancel: failed: ${String((e as Error).message)}`);
-      throw e;
-    }
-    record('cancel: succeeded');
-    const payeeAfter = await waitForShieldedBalance(payee, color, (b) => b > payeeBefore, { logger });
-    const depositorAfter = await waitForShieldedBalance(depositor, color, (b) => b > depositorBefore, { logger });
-    const due = payeeAfter - payeeBefore;
-    const refund = depositorAfter - depositorBefore;
-    record(`cancel: payee got ${due}, depositor got ${refund}`);
-    expect(due + refund).toEqual(TOTAL);
-    expect(due).toBeGreaterThan(0n);
-    expect(refund).toBeGreaterThan(0n);
+      const payeeBefore = await shieldedBalance(payee, color);
+      const depositorBefore = await shieldedBalance(depositor, color);
+      const now = nowSeconds();
+      await call(label, 'cancel', [now], by);
+      const due = (TOTAL * (now - note.start)) / (note.end - note.start);
+      const refund = TOTAL - due;
+      const payeeAfter = await waitForShieldedBalance(payee, color, payeeBefore + due, { logger });
+      const depositorAfter = await waitForShieldedBalance(depositor, color, depositorBefore + refund, { logger });
+      record(`${label}: now=${now}, payee got ${payeeAfter - payeeBefore} (due ${due}), depositor got ${depositorAfter - depositorBefore} (refund ${refund})`);
+      expect(payeeAfter - payeeBefore).toEqual(due);
+      expect(depositorAfter - depositorBefore).toEqual(refund);
+      expect(due).toBeGreaterThan(0n);
+      expect(refund).toBeGreaterThan(0n);
+    };
+
+    it('the depositor cancels: both wallets get the correct amounts', async () => {
+      await cancelBy('depositorCancel', providers);
+    });
+
+    it('the payee cancels: both wallets get the correct amounts', async () => {
+      await cancelBy('payeeCancel', payeeProviders);
+    });
   });
 });

@@ -278,44 +278,127 @@ describe('private vault (in memory)', () => {
   });
 
   describe('cancel', () => {
-    it('before the start time, refunds all of it to the depositor', async () => {
-      const sim = await deploy();
-      await createVault(sim);
-      const out = await cancelAt(sim, START);
-      expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [depositorHex]: TOTAL });
-      expect(out.ledger.nullifiers.size()).toBe(1n);
-      expect(out.ledger.notes.firstFree()).toBe(1n);
-    });
+    // Phase 4: either party can cancel. The payouts go to the keys in the
+    // note, so the result is the same for each caller.
+    const callers = { depositor: depositorHex, payee: payeeHex };
 
-    it('during the period, pays the payee what is due and refunds the remainder', async () => {
-      const sim = await deploy();
-      await createVault(sim);
-      const out = await cancelAt(sim, START + 250n);
-      expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [payeeHex]: 250n, [depositorHex]: 750n });
-      expect(out.ledger.nullifiers.size()).toBe(1n);
-      expect(out.ledger.notes.firstFree()).toBe(1n);
-    });
+    /** Cancels as `caller`, and checks what all cancels must do. */
+    const cancelAs = async (sim: VaultSim, caller: string, t: bigint) => {
+      const before = sim.ledger();
+      const remaining = sim.privateState.note!.total - sim.privateState.note!.claimed;
+      const out = await sim.as(caller).at(t).call('cancel', t);
+      // No zero-value coin, to a user or to the contract.
+      for (const o of shieldedOutputs(out.zswap)) expect(o.value).toBeGreaterThan(0n);
+      // All that remains in the vault goes to the two parties.
+      const paid = Object.values(shieldedPaidByRecipient(out.zswap)).reduce((a, b) => a + b, 0n);
+      expect(paid).toBe(remaining);
+      // One nullifier, and no new note.
+      expect(out.ledger.nullifiers.size()).toBe(before.nullifiers.size() + 1n);
+      expect(out.ledger.notes.firstFree()).toBe(before.notes.firstFree());
+      return out;
+    };
 
-    it('after a claim, pays the payee only the new amount', async () => {
-      const sim = await deploy();
-      await createVault(sim);
-      await claimAt(sim, START + 250n);
-      const out = await cancelAt(sim, START + 400n);
-      expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [payeeHex]: 150n, [depositorHex]: 600n });
-    });
+    for (const [who, caller] of Object.entries(callers)) {
+      describe(`by the ${who}`, () => {
+        it('before the start time, refunds all of it to the depositor (one payout)', async () => {
+          const sim = await deploy();
+          await createVault(sim);
+          const out = await cancelAs(sim, caller, START - 50n);
+          expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [depositorHex]: TOTAL });
+          expect(shieldedOutputs(out.zswap)).toHaveLength(1);
+        });
 
-    it('after the end time, pays all that remains to the payee', async () => {
+        it('at the start time, nothing is due: refunds all of it to the depositor', async () => {
+          const sim = await deploy();
+          await createVault(sim);
+          const out = await cancelAs(sim, caller, START);
+          expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [depositorHex]: TOTAL });
+        });
+
+        it('during the period, pays the payee what is due and refunds the remainder', async () => {
+          const sim = await deploy();
+          await createVault(sim);
+          const out = await cancelAs(sim, caller, START + 250n);
+          expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [payeeHex]: 250n, [depositorHex]: 750n });
+        });
+
+        it('after a claim, pays the payee only the new amount', async () => {
+          const sim = await deploy();
+          await createVault(sim);
+          await claimAt(sim, START + 250n);
+          const out = await cancelAs(sim, caller, START + 400n);
+          expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [payeeHex]: 150n, [depositorHex]: 600n });
+        });
+
+        it('after the end time, pays all to the payee, and sends no zero refund (one payout)', async () => {
+          const sim = await deploy();
+          await createVault(sim);
+          const out = await cancelAs(sim, caller, END + 10n);
+          expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [payeeHex]: TOTAL });
+          expect(shieldedOutputs(out.zswap)).toHaveLength(1);
+        });
+
+        it('after a claim and after the end time, pays all that remains to the payee', async () => {
+          const sim = await deploy();
+          await createVault(sim);
+          await claimAt(sim, START + 250n);
+          const out = await cancelAs(sim, caller, END + 10n);
+          expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [payeeHex]: 750n });
+        });
+      });
+    }
+
+    it('after a cancel by one party, the other party cannot cancel or claim', async () => {
       const sim = await deploy();
       await createVault(sim);
-      await claimAt(sim, START + 250n);
-      const out = await cancelAt(sim, END + 10n);
-      expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [payeeHex]: 750n });
+      await cancelAs(sim, payeeHex, START + 250n);
+      sim.as(depositorHex);
+      await expectRejects(() => cancelAt(sim, START + 300n), 'The note is already spent');
+      await expectRejects(() => claimAt(sim, START + 300n), 'The note is already spent');
     });
 
     it('rejects a time after the block time', async () => {
       const sim = await deploy();
       await createVault(sim);
       await expectRejects(() => sim.at(START + 100n).call('cancel', START + 101n), 'The time is in the future');
+    });
+
+    describe('an outsider without the opening', () => {
+      const outsider = hex(bytes32());
+
+      it('cannot cancel with no note', async () => {
+        const sim = await deploy();
+        await createVault(sim);
+        sim.privateState = createPrivateVaultsPrivateState();
+        await expectRejects(() => sim.as(outsider).at(START + 250n).call('cancel', START + 250n), 'The private state has no note');
+      });
+
+      it('cannot cancel with a note that has the correct parties, amounts and times, but a guessed rho and salt', async () => {
+        // The outsider knows everything except rho and salt (the worst case).
+        const sim = await deploy();
+        await createVault(sim);
+        const real = sim.privateState.note!;
+        sim.privateState = createPrivateVaultsPrivateState({ ...real, rho: bytes32(), salt: bytes32() }, 7n);
+        // The honest witness finds no leaf for the guessed note.
+        await expectRejects(() => sim.as(outsider).at(START + 250n).call('cancel', START + 250n), 'The note commitment is not in the tree');
+      });
+
+      it('cannot cancel with a guessed note and a path of a real note', async () => {
+        const realLeaf: { value: Uint8Array } = { value: new Uint8Array() };
+        const sim = await deploy({
+          ...privateVaultsWitnesses,
+          notePath: (ctx, c) => [ctx.privateState, { ...ctx.ledger.notes.findPathForLeaf(realLeaf.value)!, leaf: c }],
+        });
+        await createVault(sim);
+        const real = sim.privateState.note!;
+        realLeaf.value = noteCommitment(real);
+        sim.privateState = createPrivateVaultsPrivateState({ ...real, rho: bytes32(), salt: bytes32() }, 7n);
+        await expectRejects(() => sim.as(outsider).at(START + 250n).call('cancel', START + 250n), 'Unknown note');
+        // The vault is not changed: the real note can still be cancelled.
+        sim.privateState = createPrivateVaultsPrivateState(real, 7n);
+        const out = await sim.as(payeeHex).at(START + 250n).call('cancel', START + 250n);
+        expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [payeeHex]: 250n, [depositorHex]: 750n });
+      });
     });
   });
 
