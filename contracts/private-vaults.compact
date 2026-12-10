@@ -1,4 +1,4 @@
-// Private timed vault (plan.md, Phase 3 version).
+// Private timed vault (plan.md, Phase 5 version).
 //
 // A depositor locks a shielded coin for a payee. The amount that the payee can
 // get increases linearly from the start time to the end time.
@@ -18,7 +18,8 @@
 // depositor and the payee have it. The payouts go only to the keys in the
 // note, so the caller cannot change who gets the funds.
 //
-//   createVault  The caller locks a fresh coin and inserts the commitment.
+//   createVault  The caller locks a fresh coin, inserts the commitment, and
+//                writes the encrypted note to the inbox.
 //   claim        Pays the payee what is due now. The rest stays in a change
 //                coin, in a new note with a new commitment.
 //   cancel       Pays the payee what is due now and the rest to the depositor.
@@ -29,8 +30,12 @@
 // A nullifier can be inserted only one time. The nullifier does not show
 // which leaf it spends, so a claim is not linked to the vault that it uses.
 //
-// Phase 3 limit: there is no encrypted delivery of the note to the payee
-// (Phase 5).
+// Delivery: createVault also writes the note, encrypted to the payee and to
+// the depositor, in `inbox` (key: the note commitment). The payee finds the
+// vault from the chain only. The circuit cannot read the ciphertext: a
+// depositor who writes incorrect data makes a vault that the payee cannot
+// find. The payee DApp ignores an entry that does not decrypt, or that does
+// not open the commitment of its key (contracts/private-vaults-delivery.ts).
 //
 // The coin mt_index is not stored on chain. The caller recovers it off chain
 // and gives it with the coinIndex witness. An incorrect index makes a spend
@@ -68,6 +73,10 @@ export struct Note {
 export ledger notes: HistoricMerkleTree<24, Bytes<32>>;
 // The nullifiers of the spent notes.
 export ledger nullifiers: Set<Bytes<32>>;
+// The encrypted first note of each vault, by note commitment. Each value has
+// the same size (603 bytes). The commitment is already public in the
+// createVault transaction, so the key shows nothing more.
+export ledger inbox: Map<Bytes<32>, Opaque<"Uint8Array">>;
 
 // The note that the caller spends, and the mt_index of its coin.
 witness noteOpening(): Note;
@@ -146,15 +155,18 @@ circuit heldCoin(n: Note): QualifiedShieldedCoinInfo {
 }
 
 // Locks `note.coin` in the contract and records the note. The coin must be a
-// fresh coin (a new random nonce), not a coin of the wallet.
-export circuit createVault(note: Note): [] {
+// fresh coin (a new random nonce), not a coin of the wallet. `ct` is the note,
+// encrypted to the payee and to the depositor.
+export circuit createVault(note: Note, ct: Opaque<"Uint8Array">): [] {
   assert(note.total > 0, "The amount must be greater than zero");
   assert(note.end > note.start, "The end time must be after the start time");
   assert(note.claimed == 0, "A new note must have claimed = 0");
   assert(note.coin.value == note.total, "The coin value must be the total");
 
   receiveShielded(disclose(note.coin));
-  notes.insert(disclose(noteCommitment(note)));
+  const c = disclose(noteCommitment(note));
+  notes.insert(c);
+  inbox.insert(c, disclose(ct));
 }
 
 // Pays the payee what is due at `now`. Returns the new note (claimed ==

@@ -1,4 +1,4 @@
-// Devnet tests for the private timed vault, Phase 4 version (local network,
+// Devnet tests for the private timed vault, Phase 5 version (local network,
 // real proofs).
 //
 //   make env-up && make wait-dust && make fund-wallets
@@ -15,10 +15,15 @@
 // until all transactions of the race are proved, so that the wallets submit
 // them at almost the same time.
 //
+// Phase 5: createVault writes the sealed note. The payee and the depositor
+// find their vaults with only the chain and their seed keys
+// (src/private-vault-scan.ts).
+//
 // Phase 4: the depositor cancels one vault and the payee cancels another.
 // The payout to the party that is not the caller needs its encryption key
 // in `additionalCoinEncPublicKeyMappings` (plan.md fact 18).
 
+import { randomBytes } from 'node:crypto';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { WebSocket } from 'ws';
 import { deployContract, submitCallTx } from '@midnight-ntwrk/midnight-js-contracts';
@@ -38,8 +43,14 @@ import {
   createPrivateVaultsPrivateState,
   demoTokenZkConfigPath,
   privateVaultsZkConfigPath,
+  privateVaultsPureCircuits,
   random32,
+  sealNote,
+  SEALED_SIZE,
+  encryptionKeysFromSeed,
+  type EncryptionKeys,
 } from '../../contracts';
+import { findVaultsOnChain } from '../private-vault-scan.js';
 import { TEST_WALLETS } from './wallets.js';
 import {
   contractCoinMtIndex,
@@ -135,10 +146,11 @@ describe('private vault, Phase 3 (devnet)', () => {
     return w;
   };
 
+  /** The X25519 keys of each wallet, from its seed (Phase 5). */
+  const encKeys = new Map<MidnightWalletProvider, EncryptionKeys>();
   const party = (w: MidnightWalletProvider) => ({
     coinKey: recipientOf(w),
-    // Phase 5 sets the X25519 key. Phase 2 does not use it.
-    encKey: random32(),
+    encKey: encKeys.get(w)!.publicKey,
   });
 
   /**
@@ -148,6 +160,8 @@ describe('private vault, Phase 3 (devnet)', () => {
    */
   const call = async (label: string, circuitId: 'createVault' | 'claim' | 'cancel', args: unknown[], by?: VaultsProviders) => {
     if (!barrier) currentLabel = label;
+    // createVault also takes the sealed note (Phase 5). A test can give its own.
+    if (circuitId === 'createVault' && args.length === 1) args = [args[0], sealNote(args[0] as Note, vaultAddress)];
     const res = await submitCallTx(by ?? providers, {
       compiledContract: CompiledPrivateVaultsContract,
       contractAddress: vaultAddress,
@@ -253,6 +267,9 @@ describe('private vault, Phase 3 (devnet)', () => {
     depositor = await open(TEST_WALLETS.depositor);
     payee = await open(TEST_WALLETS.payee);
     outsider = await open(TEST_WALLETS.outsider);
+    encKeys.set(depositor, encryptionKeysFromSeed(TEST_WALLETS.depositor));
+    encKeys.set(payee, encryptionKeysFromSeed(TEST_WALLETS.payee));
+    encKeys.set(outsider, encryptionKeysFromSeed(TEST_WALLETS.outsider));
     tokenProviders = buildProviders(depositor, demoTokenZkConfigPath, config);
     const vaultProviders = (w: MidnightWalletProvider, who: string) => {
       const p = buildProviders(w, privateVaultsZkConfigPath, config);
@@ -304,6 +321,77 @@ describe('private vault, Phase 3 (devnet)', () => {
       await p.privateStateProvider.forContract(vaultAddress).set(PRIVATE_STATE_ID, createPrivateVaultsPrivateState());
     }
     logger.info(`Private vault at ${vaultAddress}`);
+  });
+
+  // Phase 5: the payee and the depositor find their vaults from the chain
+  // only. These tests run first, so that the vaults of this deploy are known.
+  describe('encrypted delivery (Phase 5)', () => {
+    const indexer = { http: config.indexer, ws: config.indexerWS };
+    const scan = (w: MidnightWalletProvider, p: VaultsProviders) => findVaultsOnChain(p.publicDataProvider, indexer, vaultAddress, encKeys.get(w)!);
+    const commitmentHex = (n: Note) => Buffer.from(privateVaultsPureCircuits.noteCommitment(n)).toString('hex');
+    /** The notes that the depositor made in this describe, for the checks after each scan. */
+    const made: Note[] = [];
+
+    it('the payee, with only the chain and its keys, finds the vault, verifies it, and claims', async () => {
+      const note = runningNote(depositor);
+      const res = await call('deliveryCreate', 'createVault', [note]);
+      made.push(note);
+      // The payee has no data from the depositor: an empty private state.
+      await payeeProviders.privateStateProvider.forContract(vaultAddress).set(PRIVATE_STATE_ID, createPrivateVaultsPrivateState());
+      const found = await scan(payee, payeeProviders);
+      record(`payee scan: ${found.length} vault(s): ${found.map((f) => `${f.role} total=${f.note.total} mt_index=${f.coinIndex} spent=${f.spent}`).join('; ')}`);
+      const open = found.filter((f) => f.role === 'payee' && !f.spent);
+      expect(open).toHaveLength(1);
+      const v = open[0]!;
+      // The test checks what the payee found against what the depositor made.
+      expect(v.note).toEqual(note);
+      expect(v.txIdentifiers).toContain(res.public.txId);
+      expect(v.coinIndex).toEqual(await contractCoinMtIndex(config.indexer, res.public as TxWithOutputs, note.coin, vaultAddress));
+
+      await give(v.note, v.coinIndex, payeeProviders);
+      const payeeBefore = await shieldedBalance(payee, color);
+      const claimed = await call('deliveryClaim', 'claim', [nowSeconds()], payeeProviders);
+      const next = claimed.private.result as Note;
+      const due = next.claimed;
+      expect(due).toBeGreaterThan(0n);
+      expect(await waitForShieldedBalance(payee, color, payeeBefore + due, { logger })).toEqual(payeeBefore + due);
+      record(`deliveryClaim: the payee claimed ${due} with the note from the chain`);
+    });
+
+    it('a vault with a garbage ciphertext is ignored by the scan, and the scan does not fail', async () => {
+      const note = { ...runningNote(depositor), total: 1000n, coin: freshCoin(color, 1000n) };
+      const garbage = new Uint8Array(randomBytes(SEALED_SIZE));
+      garbage[SEALED_SIZE - 1] = 1;
+      await call('garbageCreate', 'createVault', [note, garbage]);
+      for (const [w, p] of [[payee, payeeProviders], [depositor, providers]] as const) {
+        const found = await scan(w, p);
+        expect(found.map((f) => commitmentHex(f.note))).not.toContain(commitmentHex(note));
+      }
+      record('garbageCreate: the payee scan and the depositor scan ignored it');
+    });
+
+    it('the depositor recovers all its vaults from the inbox with only its keys', async () => {
+      // A second vault, to a different payee (the outsider).
+      const toOutsider = { ...runningNote(depositor), payee: party(outsider) };
+      await call('deliveryCreate2', 'createVault', [toOutsider]);
+      made.push(toOutsider);
+      // The private state of the depositor is deleted.
+      const store = providers.privateStateProvider.forContract(vaultAddress);
+      await store.remove(PRIVATE_STATE_ID);
+      try {
+        expect(await store.get(PRIVATE_STATE_ID)).toBeNull();
+        const found = await scan(depositor, providers);
+        record(`depositor scan: ${found.length} vault(s): ${found.map((f) => `${f.role} total=${f.note.total} mt_index=${f.coinIndex} spent=${f.spent}`).join('; ')}`);
+        expect(found.every((f) => f.role === 'depositor')).toBe(true);
+        expect(found.map((f) => commitmentHex(f.note)).sort()).toEqual(made.map(commitmentHex).sort());
+        // The outsider finds only the vault to it.
+        const outsiderFound = await scan(outsider, outsiderProviders);
+        expect(outsiderFound.map((f) => commitmentHex(f.note))).toEqual([commitmentHex(toOutsider)]);
+      } finally {
+        // The later tests use the depositor private state again.
+        await store.set(PRIVATE_STATE_ID, createPrivateVaultsPrivateState());
+      }
+    });
   });
 
   // PHASE3_ONLY=1 skips this flow (about 6 minutes) while the races are examined.

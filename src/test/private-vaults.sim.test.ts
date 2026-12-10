@@ -14,6 +14,7 @@ import {
   privateVaultsLedger,
   privateVaultsPureCircuits,
   privateVaultsWitnesses,
+  sealNote,
 } from '../../contracts';
 import { simCoin } from './coins.js';
 import { assertNotInPublicState, findInPublicState } from './privacy.js';
@@ -64,9 +65,12 @@ const deploy = (w = privateVaultsWitnesses) =>
 
 type VaultSim = Awaited<ReturnType<typeof deploy>>;
 
+/** Calls createVault at T0 with the note and its sealed form (Phase 5). */
+const sealedCreate = (sim: VaultSim, note: Note) => sim.at(T0).call('createVault', note, sealNote(note, sim.address));
+
 /** Creates a vault at time T0, and puts its note in the private state. */
 const createVault = async (sim: VaultSim, note = newNote()) => {
-  const out = await sim.at(T0).call('createVault', note);
+  const out = await sealedCreate(sim, note);
   sim.privateState = createPrivateVaultsPrivateState(note, 7n);
   return out;
 };
@@ -84,7 +88,7 @@ describe('private vault (in memory)', () => {
     it('takes the coin and stores only the note commitment', async () => {
       const sim = await deploy();
       const note = newNote();
-      const out = await sim.at(T0).call('createVault', note);
+      const out = await sealedCreate(sim, note);
 
       expect(out.ledger.notes.firstFree()).toBe(1n);
       expect(inTree(out.ledger, note)).toBe(true);
@@ -96,13 +100,13 @@ describe('private vault (in memory)', () => {
 
     it('rejects an amount of zero', async () => {
       const sim = await deploy();
-      await expectRejects(() => sim.at(T0).call('createVault', newNote(0n)), 'The amount must be greater than zero');
+      await expectRejects(() => sealedCreate(sim, newNote(0n)), 'The amount must be greater than zero');
     });
 
     it('rejects an end time that is not after the start time', async () => {
       const sim = await deploy();
       await expectRejects(
-        () => sim.at(T0).call('createVault', newNote(TOTAL, START, START)),
+        () => sealedCreate(sim, newNote(TOTAL, START, START)),
         'The end time must be after the start time',
       );
     });
@@ -110,7 +114,7 @@ describe('private vault (in memory)', () => {
     it('rejects a new note with claimed > 0', async () => {
       const sim = await deploy();
       await expectRejects(
-        () => sim.at(T0).call('createVault', { ...newNote(), claimed: 1n }),
+        () => sealedCreate(sim, { ...newNote(), claimed: 1n }),
         'A new note must have claimed = 0',
       );
     });
@@ -119,7 +123,7 @@ describe('private vault (in memory)', () => {
       const sim = await deploy();
       const note = newNote();
       await expectRejects(
-        () => sim.at(T0).call('createVault', { ...note, coin: { ...note.coin, value: TOTAL - 1n } }),
+        () => sealedCreate(sim, { ...note, coin: { ...note.coin, value: TOTAL - 1n } }),
         'The coin value must be the total',
       );
     });
@@ -429,8 +433,8 @@ describe('private vault (in memory)', () => {
       const oldRoot = atCreate.notes.root();
 
       const other = newNote();
-      const { ledger: later } = await sim.at(T0).call('createVault', other);
-      await sim.at(T0).call('createVault', newNote());
+      const { ledger: later } = await sealedCreate(sim, other);
+      await sealedCreate(sim, newNote());
       expect(later.notes.root()).not.toEqual(oldRoot);
 
       sim.privateState = createPrivateVaultsPrivateState(note, 7n);
@@ -462,7 +466,7 @@ describe('private vault (in memory)', () => {
         { ...newNote(3000n), payee: payee2 },
         { ...newNote(4000n), payee: payee2 },
       ];
-      for (const n of notes) await sim.at(T0).call('createVault', n);
+      for (const n of notes) await sealedCreate(sim, n);
 
       // Claim each vault at 25 %, in a different sequence from the creates.
       const paid: Record<string, bigint> = {};
@@ -499,7 +503,7 @@ describe('private vault (in memory)', () => {
   });
 
   describe('public state', () => {
-    it('has the nullifier, and not the commitment, the coin or any note field', async () => {
+    it('has the nullifier and the first commitment (inbox key), and not the coin or any note field', async () => {
       const sim = await deploy();
       const { ledger: l1 } = await createVault(sim);
       const note = sim.privateState.note!;
@@ -507,10 +511,13 @@ describe('private vault (in memory)', () => {
 
       // Control: the nullifier of the spent note is public on purpose.
       expect(findInPublicState(l2, noteNullifier(note.rho, note.salt))).not.toBeNull();
-      // The tree does not show its leaves: the commitments are not in the
-      // decoded public state either.
-      expect(findInPublicState(l1, noteCommitment(note))).toBeNull();
+      // Phase 5: the first commitment is the inbox key (it is also public in
+      // the createVault transaction). The tree does not show its leaves: the
+      // commitment of the note after a claim is not in public state.
+      expect(findInPublicState(l1, noteCommitment(note))).not.toBeNull();
       expect(findInPublicState(l2, noteCommitment(next))).toBeNull();
+      // A claim does not write to the inbox.
+      expect(l2.inbox.size()).toBe(1n);
 
       for (const l of [l1, l2]) {
         assertNotInPublicState(l, {

@@ -74,3 +74,6 @@ export const CompiledPrivateVaultsContract = CompiledContract.make(
   CompiledContract.withWitnesses(privateVaultsWitnesses),
   CompiledContract.withCompiledFileAssets(privateVaultsZkConfigPath),
 );
+
+// Delivery of the note to the payee (Phase 5).
+export * from './private-vaults-delivery.js';

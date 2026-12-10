@@ -1,0 +1,224 @@
+// In-memory tests for the encrypted delivery of a vault note (Phase 5).
+//
+//   make test-sim
+//
+// Unit tests of contracts/private-vaults-delivery.ts, and inbox scans on the
+// compiled contract (sim harness).
+
+import { randomBytes } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import {
+  type Note,
+  NOTE_SIZE,
+  PrivateVaultsContract,
+  SEALED_SIZE,
+  createPrivateVaultsPrivateState,
+  decodeNote,
+  decodePaymentAddress,
+  encodeNote,
+  encodePaymentAddress,
+  encryptionKeysFromSeed,
+  openNote,
+  privateVaultsLedger,
+  privateVaultsPureCircuits,
+  privateVaultsWitnesses,
+  scanInbox,
+  sealNote,
+} from '../../contracts';
+import { simCoin } from './coins.js';
+import { Sim, shieldedPaidByRecipient } from './sim.js';
+
+const bytes32 = () => new Uint8Array(randomBytes(32));
+const hex = (u: Uint8Array) => Buffer.from(u).toString('hex');
+const ADDRESS = hex(bytes32());
+
+// Each party: a wallet seed gives its X25519 keys. The coin key is random here.
+const payeeKeys = encryptionKeysFromSeed(bytes32());
+const depositorKeys = encryptionKeysFromSeed(bytes32());
+const outsiderKeys = encryptionKeysFromSeed(bytes32());
+const PAYEE = { coinKey: { bytes: bytes32() }, encKey: payeeKeys.publicKey };
+const DEPOSITOR = { coinKey: { bytes: bytes32() }, encKey: depositorKeys.publicKey };
+const COLOR = bytes32();
+
+const T0 = 1_800_000_000n;
+const START = T0 + 100n;
+const END = START + 1000n;
+
+const newNote = (total = 1000n, payee = PAYEE): Note => ({
+  coin: simCoin(total, COLOR),
+  total,
+  claimed: 0n,
+  start: START,
+  end: END,
+  payee,
+  depositor: DEPOSITOR,
+  rho: bytes32(),
+  salt: bytes32(),
+});
+
+describe('delivery (unit)', () => {
+  describe('private payment address', () => {
+    it('encodes and decodes the coin key and the encryption key', () => {
+      const text = encodePaymentAddress({ coinKey: PAYEE.coinKey.bytes, encKey: PAYEE.encKey });
+      expect(text.startsWith('pvault1')).toBe(true);
+      const back = decodePaymentAddress(text);
+      expect(back.coinKey).toEqual(PAYEE.coinKey.bytes);
+      expect(back.encKey).toEqual(PAYEE.encKey);
+    });
+
+    it('rejects a changed character (checksum)', () => {
+      const text = encodePaymentAddress({ coinKey: PAYEE.coinKey.bytes, encKey: PAYEE.encKey });
+      const i = 'pvault1'.length + 10;
+      const changed = text.slice(0, i) + (text[i] === '0' ? '1' : '0') + text.slice(i + 1);
+      expect(() => decodePaymentAddress(changed)).toThrow('Incorrect checksum');
+    });
+
+    it('rejects a low-order encryption key', () => {
+      const text = encodePaymentAddress({ coinKey: PAYEE.coinKey.bytes, encKey: new Uint8Array(32) });
+      expect(() => decodePaymentAddress(text)).toThrow('not a usable X25519 key');
+    });
+
+    it('gives the same encryption keys for the same seed', () => {
+      const seed = bytes32();
+      expect(encryptionKeysFromSeed(seed)).toEqual(encryptionKeysFromSeed(seed));
+      expect(encryptionKeysFromSeed(hex(seed))).toEqual(encryptionKeysFromSeed(seed));
+    });
+  });
+
+  describe('note encoding', () => {
+    it('encodes all fields in NOTE_SIZE bytes and decodes them', () => {
+      const n = { ...newNote(2n ** 64n - 1n), claimed: 5n };
+      const b = encodeNote(n);
+      expect(b.length).toBe(NOTE_SIZE);
+      expect(decodeNote(b)).toEqual(n);
+    });
+  });
+
+  describe('sealed note', () => {
+    it('decrypts with the payee key and with the depositor key', () => {
+      const n = newNote();
+      const blob = sealNote(n, ADDRESS);
+      expect(openNote(blob, payeeKeys.secretKey, ADDRESS)).toEqual(n);
+      expect(openNote(blob, depositorKeys.secretKey, ADDRESS)).toEqual(n);
+    });
+
+    it('does not decrypt with a different key', () => {
+      const blob = sealNote(newNote(), ADDRESS);
+      expect(openNote(blob, outsiderKeys.secretKey, ADDRESS)).toBeUndefined();
+    });
+
+    it('does not decrypt for a different contract address', () => {
+      const blob = sealNote(newNote(), ADDRESS);
+      expect(openNote(blob, payeeKeys.secretKey, hex(bytes32()))).toBeUndefined();
+    });
+
+    it('does not decrypt when any one byte is changed', () => {
+      const blob = sealNote(newNote(), ADDRESS);
+      for (let i = 0; i < blob.length; i++) {
+        const changed = blob.slice();
+        changed[i] ^= 0x01;
+        expect(openNote(changed, payeeKeys.secretKey, ADDRESS), `byte ${i}`).toBeUndefined();
+      }
+    });
+
+    it('does not decrypt a blob of a different size or random bytes', () => {
+      const blob = sealNote(newNote(), ADDRESS);
+      expect(openNote(blob.subarray(0, blob.length - 1), payeeKeys.secretKey, ADDRESS)).toBeUndefined();
+      expect(openNote(new Uint8Array([...blob, 1]), payeeKeys.secretKey, ADDRESS)).toBeUndefined();
+      expect(openNote(new Uint8Array(randomBytes(SEALED_SIZE)), payeeKeys.secretKey, ADDRESS)).toBeUndefined();
+    });
+
+    it('has the same size for different note values, and does not end in a zero byte', () => {
+      const sizes = new Set<number>();
+      for (const total of [1n, 1000n, 123_456_789n, 2n ** 64n - 1n]) {
+        for (let i = 0; i < 25; i++) {
+          const blob = sealNote({ ...newNote(total), start: BigInt(i), end: 2n ** 64n - 1n }, ADDRESS);
+          sizes.add(blob.length);
+          expect(blob[blob.length - 1]).toBe(1);
+        }
+      }
+      expect([...sizes]).toEqual([SEALED_SIZE]);
+      expect(SEALED_SIZE).toBe(603);
+    });
+
+    it('does not show the note fields or the recipient keys', () => {
+      const n = newNote();
+      const blob = hex(sealNote(n, ADDRESS));
+      for (const v of [n.coin.nonce, n.rho, n.salt, PAYEE.coinKey.bytes, PAYEE.encKey, DEPOSITOR.encKey]) {
+        expect(blob.includes(hex(v))).toBe(false);
+      }
+    });
+  });
+});
+
+// The contract and the scan.
+const deploy = () =>
+  Sim.deploy({
+    contract: new PrivateVaultsContract(privateVaultsWitnesses),
+    ledger: privateVaultsLedger,
+    privateState: createPrivateVaultsPrivateState(),
+  });
+type VaultSim = Awaited<ReturnType<typeof deploy>>;
+
+const create = (sim: VaultSim, note: Note, ct = sealNote(note, sim.address)) => sim.at(T0).call('createVault', note, ct);
+
+describe('delivery (contract and scan)', () => {
+  it('createVault writes the sealed note in the inbox, with the commitment as the key', async () => {
+    const sim = await deploy();
+    const n = newNote();
+    const ct = sealNote(n, sim.address);
+    const out = await create(sim, n, ct);
+    const c = privateVaultsPureCircuits.noteCommitment(n);
+    expect(out.ledger.inbox.size()).toBe(1n);
+    expect(out.ledger.inbox.lookup(c)).toEqual(ct);
+  });
+
+  it('the payee finds the vault from the ledger only, and claims with it', async () => {
+    const sim = await deploy();
+    const n = newNote();
+    const { ledger } = await create(sim, n);
+    const found = scanInbox(ledger, payeeKeys, sim.address);
+    expect(found).toHaveLength(1);
+    expect(found[0]!.role).toBe('payee');
+    expect(found[0]!.note).toEqual(n);
+    // The payee claims with the note that it found.
+    sim.privateState = createPrivateVaultsPrivateState(found[0]!.note, 7n);
+    const out = await sim.as(hex(PAYEE.coinKey.bytes)).at(START + 250n).call('claim', START + 250n);
+    expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [hex(PAYEE.coinKey.bytes)]: 250n });
+  });
+
+  it('an outsider finds nothing', async () => {
+    const sim = await deploy();
+    const { ledger } = await create(sim, newNote());
+    expect(scanInbox(ledger, outsiderKeys, sim.address)).toEqual([]);
+  });
+
+  it('ignores a vault with garbage, a short blob, or the blob of a different note, and does not fail', async () => {
+    const sim = await deploy();
+    const good = newNote();
+    await create(sim, good);
+    const garbage = new Uint8Array(randomBytes(SEALED_SIZE));
+    garbage[SEALED_SIZE - 1] = 1;
+    await create(sim, newNote(), garbage);
+    await create(sim, newNote(), Uint8Array.of(1, 2, 3));
+    // A valid blob, but for a different note than the commitment of its key.
+    const { ledger } = await create(sim, newNote(), sealNote(newNote(), sim.address));
+    expect(ledger.inbox.size()).toBe(4n);
+    const found = scanInbox(ledger, payeeKeys, sim.address);
+    expect(found.map((f) => f.note)).toEqual([good]);
+  });
+
+  it('the depositor recovers all its vaults with only its keys (no private state)', async () => {
+    const sim = await deploy();
+    const otherPayee = { coinKey: { bytes: bytes32() }, encKey: outsiderKeys.publicKey };
+    const notes = [newNote(100n), newNote(200n, otherPayee), newNote(300n), newNote(400n, otherPayee)];
+    let ledger = sim.ledger();
+    for (const n of notes) ledger = (await create(sim, n)).ledger;
+    sim.privateState = createPrivateVaultsPrivateState();
+    const found = scanInbox(ledger, depositorKeys, sim.address);
+    expect(found.every((f) => f.role === 'depositor')).toBe(true);
+    expect(found.map((f) => f.note.total).sort()).toEqual([100n, 200n, 300n, 400n]);
+    // The payee of two of them finds only those two.
+    expect(scanInbox(ledger, payeeKeys, sim.address).map((f) => f.note.total).sort()).toEqual([100n, 300n]);
+  });
+});
