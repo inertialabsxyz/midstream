@@ -15,6 +15,9 @@ import {
   privateVaultsPureCircuits,
   privateVaultsWitnesses,
   sealNote,
+  changeNonce,
+  noteAfterClaim,
+  nullifierOf,
 } from '../../contracts';
 import { simCoin } from './coins.js';
 import { assertNotInPublicState, findInPublicState } from './privacy.js';
@@ -499,6 +502,64 @@ describe('private vault (in memory)', () => {
       expect(noteNullifier(note.rho, nextSalt(note.rho, note.salt))).not.toEqual(nf);
       // The nullifier is not a hash in the commitment domain of the same values.
       expect(noteNullifier(note.salt, note.rho)).not.toEqual(nf);
+    });
+  });
+
+  // Phase 6 (plan.md 4.5): each party calculates the next note from the old
+  // note and `now` only. These tests compare that with the compiled circuit.
+  describe('note tracking without messages', () => {
+    it('calculates the change nonce, the salt and the claimed amount of the circuit (3 claims, rounded down)', async () => {
+      const sim = await deploy();
+      // 999 / 1000 s: each claim rounds down.
+      await createVault(sim, newNote(999n));
+      let note = sim.privateState.note!;
+      for (const t of [START + 3n, START + 333n, START + 777n]) {
+        const out = await claimAt(sim, t);
+        const calc = noteAfterClaim(note, t)!;
+        expect(calc.coin.nonce).toEqual(changeNonce(note.coin.nonce));
+        expect(calc).toEqual(out.result);
+        // The change coin of the transaction is the coin of the calculated note.
+        expect(shieldedOutputs(out.zswap).filter((o) => !o.toUser)[0]!.coin).toEqual(calc.coin);
+        expect(inTree(out.ledger, calc)).toBe(true);
+        expect(isSpent(out.ledger, note)).toBe(true);
+        expect(isSpent(out.ledger, calc)).toBe(false);
+        expect(nullifierOf(calc)).toEqual(noteNullifier(calc.rho, calc.salt));
+        note = calc;
+      }
+    });
+
+    it('gives no next note after a claim of the rest', async () => {
+      const sim = await deploy();
+      await createVault(sim);
+      const note = sim.privateState.note!;
+      const out = await claimAt(sim, END + 5n);
+      expect(out.result.claimed).toBe(TOTAL);
+      expect(noteAfterClaim(note, END + 5n)).toBeUndefined();
+    });
+
+    it('rejects a time at which nothing is due', () => {
+      const note = { ...newNote(), claimed: 250n };
+      expect(() => noteAfterClaim(note, START + 250n)).toThrow('Nothing is due');
+    });
+
+    it('the depositor, with only its first note, follows two payee claims and cancels', async () => {
+      const sim = await deploy();
+      await createVault(sim);
+      const first = sim.privateState.note!;
+      // The payee claims two times (the private state of the sim is the payee's).
+      const times = [START + 200n, START + 450n];
+      for (const t of times) await claimAt(sim, t);
+      // The depositor knows only `first` and the public times of the claims.
+      let note = first;
+      for (const t of times) {
+        expect(isSpent(sim.ledger(), note)).toBe(true);
+        note = noteAfterClaim(note, t)!;
+      }
+      expect(isSpent(sim.ledger(), note)).toBe(false);
+      sim.privateState = createPrivateVaultsPrivateState(note, 9n);
+      const out = await sim.as(depositorHex).at(START + 600n).call('cancel', START + 600n);
+      expect(shieldedSpent(out.zswap)[0]!.nonce).toEqual(note.coin.nonce);
+      expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [payeeHex]: 600n - 450n, [depositorHex]: TOTAL - 600n });
     });
   });
 

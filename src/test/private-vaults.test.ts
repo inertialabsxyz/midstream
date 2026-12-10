@@ -1,4 +1,4 @@
-// Devnet tests for the private timed vault, Phase 5 version (local network,
+// Devnet tests for the private timed vault, Phase 6 version (local network,
 // real proofs).
 //
 //   make env-up && make wait-dust && make fund-wallets
@@ -14,6 +14,10 @@
 // state store. A barrier in the proof provider holds each proved transaction
 // until all transactions of the race are proved, so that the wallets submit
 // them at almost the same time.
+//
+// Phase 6: after payee claims, the depositor follows the vault from its
+// first note with only public data (src/private-vault-scan.ts followVault),
+// and cancels.
 //
 // Phase 5: createVault writes the sealed note. The payee and the depositor
 // find their vaults with only the chain and their seed keys
@@ -44,13 +48,15 @@ import {
   demoTokenZkConfigPath,
   privateVaultsZkConfigPath,
   privateVaultsPureCircuits,
+  releasedAt,
+  nullifierOf,
   random32,
   sealNote,
   SEALED_SIZE,
   encryptionKeysFromSeed,
   type EncryptionKeys,
 } from '../../contracts';
-import { findVaultsOnChain } from '../private-vault-scan.js';
+import { type ChainVault, type VaultState, findVaultsOnChain } from '../private-vault-scan.js';
 import { TEST_WALLETS } from './wallets.js';
 import {
   contractCoinMtIndex,
@@ -325,10 +331,15 @@ describe('private vault, Phase 3 (devnet)', () => {
 
   // Phase 5: the payee and the depositor find their vaults from the chain
   // only. These tests run first, so that the vaults of this deploy are known.
+  /** Finds the vaults of wallet `w` from the chain, with only its keys (Phases 5 and 6). */
+  const scan = (w: MidnightWalletProvider, p: VaultsProviders) =>
+    findVaultsOnChain(p.publicDataProvider, { http: config.indexer, ws: config.indexerWS }, vaultAddress, encKeys.get(w)!);
+  const commitmentHex = (n: Note) => Buffer.from(privateVaultsPureCircuits.noteCommitment(n)).toString('hex');
+  const show = (f: ChainVault) =>
+    `${f.role} total=${f.note.total} first mt_index=${f.firstCoinIndex} ${f.state.status} after ${f.state.claims} claim(s)` +
+    (f.state.status === 'open' ? `, current claimed=${f.state.note.claimed} mt_index=${f.state.coinIndex}` : '');
+
   describe('encrypted delivery (Phase 5)', () => {
-    const indexer = { http: config.indexer, ws: config.indexerWS };
-    const scan = (w: MidnightWalletProvider, p: VaultsProviders) => findVaultsOnChain(p.publicDataProvider, indexer, vaultAddress, encKeys.get(w)!);
-    const commitmentHex = (n: Note) => Buffer.from(privateVaultsPureCircuits.noteCommitment(n)).toString('hex');
     /** The notes that the depositor made in this describe, for the checks after each scan. */
     const made: Note[] = [];
 
@@ -339,16 +350,16 @@ describe('private vault, Phase 3 (devnet)', () => {
       // The payee has no data from the depositor: an empty private state.
       await payeeProviders.privateStateProvider.forContract(vaultAddress).set(PRIVATE_STATE_ID, createPrivateVaultsPrivateState());
       const found = await scan(payee, payeeProviders);
-      record(`payee scan: ${found.length} vault(s): ${found.map((f) => `${f.role} total=${f.note.total} mt_index=${f.coinIndex} spent=${f.spent}`).join('; ')}`);
-      const open = found.filter((f) => f.role === 'payee' && !f.spent);
+      record(`payee scan: ${found.length} vault(s): ${found.map(show).join('; ')}`);
+      const open = found.filter((f) => f.role === 'payee' && f.state.status === 'open' && f.state.claims === 0);
       expect(open).toHaveLength(1);
       const v = open[0]!;
       // The test checks what the payee found against what the depositor made.
       expect(v.note).toEqual(note);
       expect(v.txIdentifiers).toContain(res.public.txId);
-      expect(v.coinIndex).toEqual(await contractCoinMtIndex(config.indexer, res.public as TxWithOutputs, note.coin, vaultAddress));
+      expect(v.firstCoinIndex).toEqual(await contractCoinMtIndex(config.indexer, res.public as TxWithOutputs, note.coin, vaultAddress));
 
-      await give(v.note, v.coinIndex, payeeProviders);
+      await give(v.note, v.firstCoinIndex, payeeProviders);
       const payeeBefore = await shieldedBalance(payee, color);
       const claimed = await call('deliveryClaim', 'claim', [nowSeconds()], payeeProviders);
       const next = claimed.private.result as Note;
@@ -381,7 +392,7 @@ describe('private vault, Phase 3 (devnet)', () => {
       try {
         expect(await store.get(PRIVATE_STATE_ID)).toBeNull();
         const found = await scan(depositor, providers);
-        record(`depositor scan: ${found.length} vault(s): ${found.map((f) => `${f.role} total=${f.note.total} mt_index=${f.coinIndex} spent=${f.spent}`).join('; ')}`);
+        record(`depositor scan: ${found.length} vault(s): ${found.map(show).join('; ')}`);
         expect(found.every((f) => f.role === 'depositor')).toBe(true);
         expect(found.map((f) => commitmentHex(f.note)).sort()).toEqual(made.map(commitmentHex).sort());
         // The outsider finds only the vault to it.
@@ -553,6 +564,87 @@ describe('private vault, Phase 3 (devnet)', () => {
 
     it('the payee cancels: both wallets get the correct amounts', async () => {
       await cancelBy('payeeCancel', payeeProviders);
+    });
+  });
+
+  // Phase 6 (plan.md 4.5): after payee claims, the depositor follows the vault
+  // with only the chain and its first note, and cancels. The payee also finds
+  // its current note from the chain before each claim.
+  describe('note tracking without messages (Phase 6)', () => {
+    type Open = Extract<VaultState, { status: 'open' }>;
+
+    /** The vault with this first note, as wallet `w` finds and follows it from the chain. */
+    const follow = async (w: MidnightWalletProvider, p: VaultsProviders, first: Note): Promise<ChainVault> => {
+      const v = (await scan(w, p)).find((f) => commitmentHex(f.note) === commitmentHex(first));
+      expect(v, 'the scan finds the vault').toBeDefined();
+      return v!;
+    };
+
+    /** The payee finds its current note from the chain, and claims. */
+    const payeeClaims = async (label: string, first: Note) => {
+      const v = await follow(payee, payeeProviders, first);
+      expect(v.state.status).toBe('open');
+      const s = v.state as Open;
+      await give(s.note, s.coinIndex, payeeProviders);
+      const before = await shieldedBalance(payee, color);
+      const res = await call(label, 'claim', [nowSeconds()], payeeProviders);
+      const next = res.private.result as Note;
+      const paid = next.claimed - s.note.claimed;
+      expect(await waitForShieldedBalance(payee, color, before + paid, { logger })).toEqual(before + paid);
+      record(`${label}: the payee claimed ${paid} (claimed=${next.claimed})`);
+      return { next, res };
+    };
+
+    /**
+     * The depositor, with its private state deleted, follows the vault from
+     * its first note, and cancels. `last` is the result of the last payee
+     * claim: the test uses it only to check what the depositor calculated.
+     */
+    const depositorFollowsAndCancels = async (label: string, first: Note, claims: number, last: { next: Note; res: { public: unknown } }) => {
+      await providers.privateStateProvider.forContract(vaultAddress).remove(PRIVATE_STATE_ID);
+      expect(await providers.privateStateProvider.forContract(vaultAddress).get(PRIVATE_STATE_ID)).toBeNull();
+      const v = await follow(depositor, providers, first);
+      record(`${label}: depositor follow: ${show(v)}`);
+      expect(v.role).toBe('depositor');
+      expect(v.state.status).toBe('open');
+      expect(v.state.claims).toBe(claims);
+      const s = v.state as Open;
+      // The calculated note is the note that the claim of the payee made,
+      // its nullifier is not spent, and its coin index is the change coin.
+      expect(s.note).toEqual(last.next);
+      expect(s.coinIndex).toEqual(await contractCoinMtIndex(config.indexer, last.res.public as TxWithOutputs, last.next.coin, vaultAddress));
+      record(`${label}: nullifier of the calculated note ${Buffer.from(nullifierOf(s.note)).toString('hex').slice(0, 16)}… not spent; change coin mt_index=${s.coinIndex}`);
+
+      await give(s.note, s.coinIndex, providers);
+      const payeeBefore = await shieldedBalance(payee, color);
+      const depositorBefore = await shieldedBalance(depositor, color);
+      const now = nowSeconds();
+      await call(label, 'cancel', [now]);
+      const due = releasedAt(s.note, now) - s.note.claimed;
+      const refund = s.note.total - releasedAt(s.note, now);
+      const payeeAfter = await waitForShieldedBalance(payee, color, payeeBefore + due, { logger });
+      const depositorAfter = await waitForShieldedBalance(depositor, color, depositorBefore + refund, { logger });
+      record(`${label}: now=${now}, payee got ${payeeAfter - payeeBefore} (due ${due}), depositor got ${depositorAfter - depositorBefore} (refund ${refund})`);
+      expect(payeeAfter - payeeBefore).toEqual(due);
+      expect(depositorAfter - depositorBefore).toEqual(refund);
+      // The vault is closed for both parties.
+      expect((await follow(depositor, providers, first)).state.status).toBe('cancelled');
+      expect((await follow(payee, payeeProviders, first)).state.status).toBe('cancelled');
+    };
+
+    it('the payee claims; the depositor calculates the new note, finds its nullifier state and mt_index, and cancels', async () => {
+      const first = runningNote(depositor);
+      await call('track1:create', 'createVault', [first]);
+      const last = await payeeClaims('track1:claim', first);
+      await depositorFollowsAndCancels('track1:cancel', first, 1, last);
+    });
+
+    it('the depositor cancels after two payee claims, with no communication', async () => {
+      const first = runningNote(depositor);
+      await call('track2:create', 'createVault', [first]);
+      await payeeClaims('track2:claim1', first);
+      const last = await payeeClaims('track2:claim2', first);
+      await depositorFollowsAndCancels('track2:cancel', first, 2, last);
     });
   });
 });

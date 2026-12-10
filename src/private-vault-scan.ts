@@ -1,4 +1,4 @@
-// Finds the vaults of one party from the chain only (Phase 5).
+// Finds the vaults of one party from the chain only (Phases 5 and 6).
 //
 // 1. Read the contract state from the indexer, and scan its inbox with the
 //    X25519 key of the party (scanInbox): this gives the first note of each
@@ -8,24 +8,35 @@
 //    coin of each note. Its `zswapStartIndex` and the position of the coin
 //    give the coin `mt_index` (plan.md fact 16, contractCoinMtIndex).
 //
-// Phase 5 gives only the first note of each vault. Phase 6 follows the later
-// notes (after claims).
+// 3. (Phase 6, plan.md 4.5) Follow each vault from its first note: when the
+//    nullifier of the note is spent, find the call that spent it. After a
+//    cancel, or a claim of the rest, the vault is closed. After a claim, read
+//    `now` from its public transcript, calculate the next note
+//    (noteAfterClaim), check that its commitment is a leaf of the note tree, and find
+//    the mt_index of the change coin in the claim transaction.
 
 import { createClient } from 'graphql-ws';
 import { WebSocket } from 'ws';
 import { ContractState } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-runtime';
 import { Transaction, ZswapOutput, decodeShieldedCoinInfo } from '@midnight-ntwrk/midnight-js-protocol/v9';
 import type { PublicDataProvider } from '@midnight-ntwrk/midnight-js-types';
-import { type EncryptionKeys, type FoundVault, privateVaultsLedger, privateVaultsPureCircuits, scanInbox } from '../contracts/index.js';
+import {
+  type EncryptionKeys,
+  type FoundVault,
+  type Note,
+  noteAfterClaim,
+  nullifierOf,
+  privateVaultsLedger,
+  privateVaultsPureCircuits,
+  scanInbox,
+} from '../contracts/index.js';
 import { contractCoinMtIndex } from './test/coins.js';
 
-/** A createVault call, read from the indexer. */
-/** `identifiers`: all identifiers of the transaction (one for each intent). */
-export type CreateCall = { txId: string; identifiers: string[]; height: number; tx: unknown };
-
-/** A vault that the chain scan found, with the mt_index of its coin. */
-/** `spent`: the nullifier of this (first) note is in the ledger. */
-export type ChainVault = FoundVault & { coinIndex: bigint; txIdentifiers: string[]; height: number; spent: boolean };
+/**
+ * A call of the vault contract, read from the indexer. `identifiers`: all
+ * identifiers of the transaction (one for each intent).
+ */
+export type VaultCall = { entryPoint: string; txId: string; identifiers: string[]; height: number; tx: unknown };
 
 const ACTIONS = `subscription ($address: HexEncoded!) {
   contractActions(address: $address, offset: { height: 0 }) {
@@ -44,12 +55,12 @@ type Action = {
 };
 
 /**
- * All createVault calls of the contract. The subscription sends the history,
- * then new calls. It stops when no message comes for `idleMs`.
+ * All calls of the contract, in chain order. The subscription sends the
+ * history, then new calls. It stops when no message comes for `idleMs`.
  */
-export async function createVaultCalls(indexerWs: string, contractAddress: string, idleMs = 3_000): Promise<CreateCall[]> {
+export async function vaultCalls(indexerWs: string, contractAddress: string, idleMs = 3_000): Promise<VaultCall[]> {
   const client = createClient({ url: indexerWs, webSocketImpl: WebSocket, lazy: true, retryAttempts: 0 });
-  const calls: CreateCall[] = [];
+  const calls: VaultCall[] = [];
   try {
     await new Promise<void>((resolve, reject) => {
       let timer = setTimeout(() => stop(), idleMs * 3);
@@ -63,9 +74,10 @@ export async function createVaultCalls(indexerWs: string, contractAddress: strin
           next: ({ data, errors }) => {
             if (errors?.length) return reject(new Error(`Indexer: ${errors[0]!.message}`));
             const a = data?.contractActions;
-            if (a?.__typename === 'ContractCall' && a.entryPoint === 'createVault' && a.transaction?.raw) {
+            if (a?.__typename === 'ContractCall' && a.entryPoint !== undefined && a.transaction?.raw) {
               const raw = new Uint8Array(Buffer.from(a.transaction.raw, 'hex'));
               calls.push({
+                entryPoint: a.entryPoint,
                 txId: a.transaction.identifiers?.[0] ?? a.transaction.hash,
                 identifiers: a.transaction.identifiers ?? [],
                 height: a.transaction.block.height,
@@ -98,10 +110,125 @@ const hasOutput = (tx: unknown, commitment: string): boolean => {
   return offers.some((o) => o.outputs.some((x) => x.commitment === commitment));
 };
 
+type Push = { push: { value: { tag: string; content?: { value: Uint8Array[]; alignment: { tag: string; value?: { tag: string; length?: number } }[] } } } };
+
+/** The bytes of each cell that the public transcript of `entryPoint` in `tx` pushes, padded to their length. */
+export const transcriptCells = (tx: unknown, entryPoint: string): Uint8Array[][] => {
+  type Call = { entryPoint?: string; guaranteedTranscript?: { program: unknown[] }; fallibleTranscript?: { program: unknown[] } };
+  const intents = (tx as { intents?: Map<number, { actions: Call[] }> }).intents;
+  const out: Uint8Array[][] = [];
+  for (const intent of intents?.values() ?? []) {
+    for (const a of intent.actions) {
+      if (a.entryPoint !== entryPoint) continue;
+      for (const t of [a.guaranteedTranscript, a.fallibleTranscript]) {
+        for (const op of t?.program ?? []) {
+          if (typeof op !== 'object' || op === null || !('push' in op)) {
+            out.push([]); // keeps the position of a non-push op (for claimTime)
+            continue;
+          }
+          const v = (op as Push).push.value;
+          if (v.tag !== 'cell' || v.content === undefined) {
+            out.push([]);
+            continue;
+          }
+          out.push(
+            // The ledger drops the trailing zero bytes of a value; put them back.
+            v.content.value.map((x, k) => {
+              const a = v.content!.alignment[k]?.value;
+              const len = a?.tag === 'bytes' && a.length !== undefined ? Math.max(a.length, x.length) : x.length;
+              const b = new Uint8Array(len);
+              b.set(x);
+              return b;
+            }),
+          );
+        }
+      }
+    }
+  }
+  return out;
+};
+
+const eq = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** True if the public transcript of `entryPoint` in `tx` pushes `value` (for example a nullifier). */
+export const transcriptHas = (tx: unknown, entryPoint: string, value: Uint8Array): boolean =>
+  transcriptCells(tx, entryPoint).some((cells) => cells.some((c) => eq(c, value)));
+
 /**
- * Finds the vaults of the party with `keys` from the chain only, with the
- * mt_index of each vault coin. Ignores an inbox entry that does not decrypt
- * or verify (see scanInbox).
+ * The value `now` of a claim (or cancel), from its public transcript.
+ * blockTimeGte(now) is the only time check of the circuit; it pushes `now` as
+ * an 8-byte little-endian cell just before its `lt` operation.
+ */
+export const callTime = (tx: unknown, entryPoint: 'claim' | 'cancel'): bigint => {
+  type Call = { entryPoint?: string; guaranteedTranscript?: { program: unknown[] } };
+  const intents = (tx as { intents?: Map<number, { actions: Call[] }> }).intents;
+  const times: bigint[] = [];
+  for (const intent of intents?.values() ?? []) {
+    for (const a of intent.actions) {
+      if (a.entryPoint !== entryPoint) continue;
+      const ops = a.guaranteedTranscript?.program ?? [];
+      ops.forEach((op, i) => {
+        if (op !== 'lt') return;
+        const prev = ops[i - 1] as Push | undefined;
+        const c = prev?.push?.value?.content;
+        if (c?.alignment[0]?.value?.tag !== 'bytes' || c.alignment[0].value.length !== 8) throw new Error('Unexpected transcript: no 8-byte time before lt');
+        const b = c.value[0]!;
+        times.push(b.reduceRight((acc, x) => (acc << 8n) | BigInt(x), 0n));
+      });
+    }
+  }
+  if (times.length !== 1) throw new Error(`Expected one time check in the ${entryPoint} transcript, found ${times.length}`);
+  return times[0]!;
+};
+
+/** The state of a vault, followed from its first note. */
+export type VaultState =
+  | { status: 'open'; note: Note; coinIndex: bigint; claims: number }
+  | { status: 'complete' | 'cancelled'; closedBy: string; claims: number };
+
+/**
+ * Follows a vault from its first note to its current state, with only public
+ * data. Throws if the chain does not agree with the calculated notes.
+ */
+export async function followVault(
+  ledger: ReturnType<typeof privateVaultsLedger>,
+  calls: VaultCall[],
+  indexerHttp: string,
+  contractAddress: string,
+  first: { note: Note; coinIndex: bigint },
+): Promise<VaultState> {
+  let note = first.note;
+  let coinIndex = first.coinIndex;
+  let claims = 0;
+  for (;;) {
+    const nf = nullifierOf(note);
+    if (!ledger.nullifiers.member(nf)) return { status: 'open', note, coinIndex, claims };
+    const spender = calls.find((c) => (c.entryPoint === 'claim' || c.entryPoint === 'cancel') && transcriptHas(c.tx, c.entryPoint, nf));
+    if (spender === undefined) throw new Error('The nullifier of the note is spent, but no claim or cancel has it');
+    if (spender.entryPoint === 'cancel') return { status: 'cancelled', closedBy: spender.txId, claims };
+    const now = callTime(spender.tx, 'claim');
+    const next = noteAfterClaim(note, now);
+    claims += 1;
+    if (next === undefined) return { status: 'complete', closedBy: spender.txId, claims };
+    const commitment = privateVaultsPureCircuits.noteCommitment(next);
+    // The commitment hides rho and salt, so only a party can make it: if it is
+    // a leaf, the calculated note is the note that the claim inserted. (The
+    // tree insert does not push the commitment itself in the transcript.)
+    if (ledger.notes.findPathForLeaf(commitment) === undefined) {
+      throw new Error('The calculated next note is not in the note tree');
+    }
+    coinIndex = await contractCoinMtIndex(indexerHttp, { txId: spender.txId, tx: spender.tx as never }, next.coin, contractAddress);
+    note = next;
+  }
+}
+
+/** A vault that the chain scan found: the first note, and the current state. */
+export type ChainVault = FoundVault & { firstCoinIndex: bigint; txIdentifiers: string[]; height: number; state: VaultState };
+
+/**
+ * Finds the vaults of the party with `keys` from the chain only, and follows
+ * each to its current note. Ignores an inbox entry that does not decrypt or
+ * verify (see scanInbox).
  */
 export async function findVaultsOnChain(
   publicDataProvider: PublicDataProvider,
@@ -114,15 +241,15 @@ export async function findVaultsOnChain(
   const ledger = privateVaultsLedger(read.contractState.deserialize({ v9: ContractState }).data);
   const found = scanInbox(ledger, keys, contractAddress);
   if (found.length === 0) return [];
-  const calls = await createVaultCalls(indexer.ws, contractAddress);
+  const calls = await vaultCalls(indexer.ws, contractAddress);
   const out: ChainVault[] = [];
   for (const f of found) {
     const commitment = contractCoinCommitment(f.note, contractAddress);
-    const call = calls.find((c) => hasOutput(c.tx, commitment));
+    const call = calls.find((c) => c.entryPoint === 'createVault' && hasOutput(c.tx, commitment));
     if (call === undefined) throw new Error('No createVault transaction has the coin of a found note');
-    const coinIndex = await contractCoinMtIndex(indexer.http, { txId: call.txId, tx: call.tx as never }, f.note.coin, contractAddress);
-    const spent = ledger.nullifiers.member(privateVaultsPureCircuits.noteNullifier(f.note.rho, f.note.salt));
-    out.push({ ...f, coinIndex, txIdentifiers: call.identifiers, height: call.height, spent });
+    const firstCoinIndex = await contractCoinMtIndex(indexer.http, { txId: call.txId, tx: call.tx as never }, f.note.coin, contractAddress);
+    const state = await followVault(ledger, calls, indexer.http, contractAddress, { note: f.note, coinIndex: firstCoinIndex });
+    out.push({ ...f, firstCoinIndex, txIdentifiers: call.identifiers, height: call.height, state });
   }
   return out;
 }

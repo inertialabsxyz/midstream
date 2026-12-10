@@ -77,3 +77,6 @@ export const CompiledPrivateVaultsContract = CompiledContract.make(
 
 // Delivery of the note to the payee (Phase 5).
 export * from './private-vaults-delivery.js';
+
+// Note tracking without messages (Phase 6).
+export * from './private-vaults-tracking.js';
