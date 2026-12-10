@@ -6,8 +6,16 @@
 // (key: the note commitment). Each party scans the inbox with its own key.
 //
 // Private payment address: the coin public key of the payee wallet (for the
-// payouts) and an X25519 public key (for the note). The X25519 key comes from
-// the wallet seed, so the seed alone recovers all vaults.
+// payouts), an X25519 public key (for the note) and, in the long form, the
+// Zswap encryption public key of the payee wallet. In the Node tests the
+// X25519 key comes from the wallet seed, so the seed alone recovers all
+// vaults. A browser wallet does not give its seed to the DApp: the browser
+// DApp makes a random X25519 key and keeps a backup of it (ui/).
+//
+// The Zswap encryption public key is necessary for a payout to the party that
+// is not the caller (additionalCoinEncPublicKeyMappings). Note format 0x02
+// puts the Zswap keys of both parties in the sealed note, after the note, so
+// that each party can cancel or claim without a message.
 //
 // Sealed box (one for each vault, for two recipients). The scheme is the
 // multi-recipient box of midnight-examples examples/voting/src/crypto.ts:
@@ -33,8 +41,14 @@
 //
 // The circuit cannot read the blob. A scan ignores each entry that does not
 // decrypt, or whose note does not open the commitment of its key.
+//
+// Plaintext (PLAIN_SIZE bytes):
+//   format 0x01: 0x01 | note (NOTE_SIZE) | zeros
+//   format 0x02: 0x02 | note (NOTE_SIZE) | payee Zswap enc key (32)
+//                     | depositor Zswap enc key (32) | zeros
+//
+// This module has no Node.js imports, because the browser DApp uses it too.
 
-import { createHash } from 'node:crypto';
 import { x25519 } from '@noble/curves/ed25519.js';
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
@@ -43,7 +57,11 @@ import { randomBytes } from '@noble/hashes/utils.js';
 import { type Note, type Ledger, pureCircuits } from './managed/private-vaults/contract/index.js';
 
 const VERSION = 0x01;
+/** The plaintext format without the Zswap keys. */
 const NOTE_FORMAT = 0x01;
+/** The plaintext format with the Zswap encryption keys of both parties. */
+const NOTE_FORMAT_ZSWAP = 0x02;
+const ZSWAP_KEY = 32;
 const INFO = new TextEncoder().encode('private-vault:note:v1');
 const RECIPIENTS = 2;
 const NONCE = 24;
@@ -71,8 +89,14 @@ const concat = (...parts: Uint8Array[]): Uint8Array => {
 
 const equal = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
-const hexToBytes = (hex: string): Uint8Array => new Uint8Array(Buffer.from(hex.replace(/^0x/, ''), 'hex'));
-const bytesToHex = (b: Uint8Array): string => Buffer.from(b).toString('hex');
+const hexToBytes = (hex: string): Uint8Array => {
+  const h = hex.replace(/^0x/, '');
+  if (h.length % 2 !== 0 || /[^0-9a-fA-F]/.test(h)) throw new Error('Not a hex string');
+  const out = new Uint8Array(h.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(h.slice(2 * i, 2 * i + 2), 16);
+  return out;
+};
+const bytesToHex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 
 // ---------------------------------------------------------------------------
 // Keys and the private payment address
@@ -87,31 +111,54 @@ export const encryptionKeysFromSeed = (seed: string | Uint8Array): EncryptionKey
   return { secretKey, publicKey: x25519.getPublicKey(secretKey) };
 };
 
-/** What a payee gives to a depositor. */
-export type PaymentAddress = { coinKey: Uint8Array; encKey: Uint8Array };
+/**
+ * What a payee gives to a depositor. `zswapEncKey`: the Zswap encryption
+ * public key of the payee wallet. The browser DApp needs it to cancel (the
+ * payout to the payee).
+ */
+export type PaymentAddress = { coinKey: Uint8Array; encKey: Uint8Array; zswapEncKey?: Uint8Array };
 
 const ADDRESS_PREFIX = 'pvault1';
 
 /**
  * The text form of a private payment address:
- * `pvault1` + hex(coinKey | encKey | first 4 bytes of SHA-256 of both).
- * The checksum finds a typing error.
+ * `pvault1` + hex(coinKey | encKey | [zswapEncKey] | first 4 bytes of SHA-256
+ * of the keys). The short form has 68 bytes, the long form 100 bytes. The
+ * checksum finds a typing error.
  */
 export const encodePaymentAddress = (a: PaymentAddress): string => {
   if (a.coinKey.length !== 32 || a.encKey.length !== 32) throw new Error('Each key must be 32 bytes');
-  const body = concat(a.coinKey, a.encKey);
+  if (a.zswapEncKey !== undefined && a.zswapEncKey.length !== ZSWAP_KEY) throw new Error('Each key must be 32 bytes');
+  const body = a.zswapEncKey ? concat(a.coinKey, a.encKey, a.zswapEncKey) : concat(a.coinKey, a.encKey);
   return ADDRESS_PREFIX + bytesToHex(concat(body, sha256(body).subarray(0, 4)));
 };
 
 export const decodePaymentAddress = (text: string): PaymentAddress => {
   if (!text.startsWith(ADDRESS_PREFIX)) throw new Error('Not a private payment address');
-  const raw = hexToBytes(text.slice(ADDRESS_PREFIX.length));
-  if (raw.length !== 68) throw new Error('A private payment address has 68 bytes');
-  const body = raw.subarray(0, 64);
-  if (!equal(raw.subarray(64), sha256(body).subarray(0, 4))) throw new Error('Incorrect checksum');
-  const encKey = body.slice(32);
+  let raw: Uint8Array;
+  try {
+    raw = hexToBytes(text.slice(ADDRESS_PREFIX.length));
+  } catch {
+    throw new Error('A private payment address is hex after pvault1');
+  }
+  if (raw.length !== 68 && raw.length !== 100) throw new Error('A private payment address has 68 or 100 bytes');
+  const body = raw.subarray(0, raw.length - 4);
+  if (!equal(raw.subarray(raw.length - 4), sha256(body).subarray(0, 4))) throw new Error('Incorrect checksum');
+  const encKey = body.slice(32, 64);
   if (!isUsableKey(encKey)) throw new Error('The encryption key is not a usable X25519 key');
-  return { coinKey: body.slice(0, 32), encKey };
+  return raw.length === 100 ? { coinKey: body.slice(0, 32), encKey, zswapEncKey: body.slice(64) } : { coinKey: body.slice(0, 32), encKey };
+};
+
+/** A new random X25519 key pair (the browser DApp: no wallet seed). */
+export const randomEncryptionKeys = (): EncryptionKeys => {
+  const secretKey = x25519.utils.randomSecretKey();
+  return { secretKey, publicKey: x25519.getPublicKey(secretKey) };
+};
+
+/** The key pair of a 32-byte X25519 secret key (for example, from a backup). */
+export const encryptionKeysFromSecret = (secretKey: Uint8Array): EncryptionKeys => {
+  if (secretKey.length !== 32) throw new Error('An X25519 secret key has 32 bytes');
+  return { secretKey: secretKey.slice(), publicKey: x25519.getPublicKey(secretKey) };
 };
 
 /** False for a low-order X25519 key: nobody could decrypt with it. */
@@ -180,16 +227,25 @@ export const decodeNote = (b: Uint8Array): Note => {
 const kek = (shared: Uint8Array, ephPub: Uint8Array, recipient: Uint8Array): Uint8Array =>
   hkdf(sha256, shared, concat(ephPub, recipient), INFO, 32);
 
+/** The Zswap encryption public keys of the two parties (32 bytes each). */
+export type ZswapKeys = { payee: Uint8Array; depositor: Uint8Array };
+
 /**
  * Encrypts `note` to the payee and the depositor keys in the note. The blob is
  * bound to `contractAddress` (hex): it does not decrypt for another contract.
+ * With `zswapKeys`, the plaintext has format 0x02 and also holds them.
  */
-export const sealNote = (note: Note, contractAddress: string): Uint8Array => {
+export const sealNote = (note: Note, contractAddress: string, zswapKeys?: ZswapKeys): Uint8Array => {
   const recipients = [note.payee.encKey, note.depositor.encKey];
   for (const r of recipients) if (!isUsableKey(r)) throw new Error('A recipient key is not a usable X25519 key');
   const plain = new Uint8Array(PLAIN_SIZE);
-  plain[0] = NOTE_FORMAT;
+  plain[0] = zswapKeys ? NOTE_FORMAT_ZSWAP : NOTE_FORMAT;
   plain.set(encodeNote(note), 1);
+  if (zswapKeys) {
+    if (zswapKeys.payee.length !== ZSWAP_KEY || zswapKeys.depositor.length !== ZSWAP_KEY) throw new Error('A Zswap key has 32 bytes');
+    plain.set(zswapKeys.payee, 1 + NOTE_SIZE);
+    plain.set(zswapKeys.depositor, 1 + NOTE_SIZE + ZSWAP_KEY);
+  }
   const contentKey = randomBytes(32);
   const eph = x25519.utils.randomSecretKey();
   const ephPub = x25519.getPublicKey(eph);
@@ -206,11 +262,18 @@ export const sealNote = (note: Note, contractAddress: string): Uint8Array => {
   return blob;
 };
 
+/** What a sealed blob holds: the note and, in format 0x02, the Zswap keys. */
+export type OpenedNote = { note: Note; zswapKeys?: ZswapKeys };
+
 /**
  * Decrypts a blob with one secret key. Returns undefined if the blob has an
  * incorrect form, is not for this key or this contract, or was changed.
  */
-export const openNote = (blob: Uint8Array, secretKey: Uint8Array, contractAddress: string): Note | undefined => {
+export const openNote = (blob: Uint8Array, secretKey: Uint8Array, contractAddress: string): Note | undefined =>
+  openSealed(blob, secretKey, contractAddress)?.note;
+
+/** As openNote, but also gives the Zswap keys of a format 0x02 blob. */
+export const openSealed = (blob: Uint8Array, secretKey: Uint8Array, contractAddress: string): OpenedNote | undefined => {
   if (blob.length !== SEALED_SIZE || blob[0] !== VERSION || blob[HEADER - 1] !== RECIPIENTS) return undefined;
   if (blob[SEALED_SIZE - 1] !== TRAILER) return undefined;
   const ephPub = blob.subarray(1, 33);
@@ -236,8 +299,16 @@ export const openNote = (blob: Uint8Array, secretKey: Uint8Array, contractAddres
       const plain = xchacha20poly1305(contentKey, blob.subarray(bodyAt, bodyAt + NONCE), bodyAad).decrypt(
         blob.subarray(bodyAt + NONCE, SEALED_SIZE - 1),
       );
-      if (plain[0] !== NOTE_FORMAT || plain.subarray(1 + NOTE_SIZE).some((x) => x !== 0)) return undefined;
-      return decodeNote(plain.subarray(1, 1 + NOTE_SIZE));
+      const note = decodeNote(plain.subarray(1, 1 + NOTE_SIZE));
+      if (plain[0] === NOTE_FORMAT) {
+        return plain.subarray(1 + NOTE_SIZE).some((x) => x !== 0) ? undefined : { note };
+      }
+      if (plain[0] === NOTE_FORMAT_ZSWAP) {
+        const at = 1 + NOTE_SIZE;
+        if (plain.subarray(at + 2 * ZSWAP_KEY).some((x) => x !== 0)) return undefined;
+        return { note, zswapKeys: { payee: plain.slice(at, at + ZSWAP_KEY), depositor: plain.slice(at + ZSWAP_KEY, at + 2 * ZSWAP_KEY) } };
+      }
+      return undefined;
     } catch {
       return undefined;
     }
@@ -248,8 +319,8 @@ export const openNote = (blob: Uint8Array, secretKey: Uint8Array, contractAddres
 // ---------------------------------------------------------------------------
 // Inbox scan
 
-/** A vault that a scan found: the first note, and its commitment. */
-export type FoundVault = { commitment: Uint8Array; note: Note; role: 'payee' | 'depositor' };
+/** A vault that a scan found: the first note, its commitment and, in format 0x02, the Zswap keys. */
+export type FoundVault = { commitment: Uint8Array; note: Note; role: 'payee' | 'depositor'; zswapKeys?: ZswapKeys };
 
 /**
  * Scans the inbox of the ledger with one secret key. Gives each note that
@@ -259,21 +330,22 @@ export type FoundVault = { commitment: Uint8Array; note: Note; role: 'payee' | '
 export const scanInbox = (ledger: Ledger, keys: EncryptionKeys, contractAddress: string): FoundVault[] => {
   const found: FoundVault[] = [];
   for (const [commitment, blob] of ledger.inbox) {
-    let note: Note | undefined;
+    let opened: OpenedNote | undefined;
     try {
-      note = openNote(blob, keys.secretKey, contractAddress);
+      opened = openSealed(blob, keys.secretKey, contractAddress);
     } catch {
-      note = undefined;
+      opened = undefined;
     }
-    if (note === undefined) continue;
+    if (opened === undefined) continue;
+    const { note, zswapKeys } = opened;
     if (!equal(pureCircuits.noteCommitment(note), commitment)) continue;
     if (ledger.notes.findPathForLeaf(commitment) === undefined) continue;
     const role = equal(note.payee.encKey, keys.publicKey) ? 'payee' : equal(note.depositor.encKey, keys.publicKey) ? 'depositor' : undefined;
     if (role === undefined) continue;
-    found.push({ commitment, note, role });
+    found.push(zswapKeys ? { commitment, note, role, zswapKeys } : { commitment, note, role });
   }
   return found;
 };
 
 /** A short fingerprint of a key, for logs (not secret). */
-export const keyFingerprint = (key: Uint8Array): string => createHash('sha256').update(key).digest('hex').slice(0, 16);
+export const keyFingerprint = (key: Uint8Array): string => bytesToHex(sha256(key)).slice(0, 16);

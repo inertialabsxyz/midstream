@@ -5,7 +5,6 @@
 //   - localSecretKey: the hash of the key must agree with the stored depositor key.
 //   - divide: the circuit checks the quotient and the remainder.
 
-import { randomBytes } from 'node:crypto';
 import type { WitnessContext } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-runtime';
 import type { Ledger } from './managed/vaults/contract';
 
@@ -15,7 +14,7 @@ export type VaultsPrivateState = {
 };
 
 /** Makes a private state with a new random secret key. */
-export const createVaultsPrivateState = (secretKey: Uint8Array = new Uint8Array(randomBytes(32))): VaultsPrivateState => ({
+export const createVaultsPrivateState = (secretKey: Uint8Array = crypto.getRandomValues(new Uint8Array(32))): VaultsPrivateState => ({
   secretKey,
 });
 

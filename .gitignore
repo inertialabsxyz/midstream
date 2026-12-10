@@ -7,3 +7,6 @@ deployment.json
 /.midnight-expert
 .env.preview
 .env.preprod
+/ui/dist
+/ui/node_modules
+/ui/.env.local

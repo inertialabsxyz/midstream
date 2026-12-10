@@ -378,12 +378,25 @@ Source: `encryptionKeysFromSeed`, `contracts/private-vaults-delivery.ts:84`;
 
 The seed alone recovers all vaults of a party.
 
+**Browser DApp (`ui/`).** A browser wallet does not give its seed to a DApp.
+Thus the browser makes a random X25519 key one time
+(`randomEncryptionKeys`), keeps it in the encrypted private state store, and
+shows a backup action (`ui/src/midnight/note-key.ts`). Without the key or its
+backup, the party cannot find its vaults.
+
+**Long payment address.** A payout to the party that is not the caller needs
+the Zswap encryption public key of that party (section 9). The long form of
+the address also holds the Zswap key of the payee:
+`pvault1 + hex(coinKey | encKey | zswapEncKey | SHA-256(keys)[0..4])`
+(100 bytes). `decodePaymentAddress` accepts the short form (68 bytes) and the
+long form. The browser DApp requires the long form.
+
 ### 7.2 The sealed note (seal)
 
 ```mermaid
 flowchart TB
   subgraph Dep["Lane: Depositor DApp (sealNote)"]
-    A1["plain = 0x01 | encodeNote(note) (344 bytes) | zeros, 384 bytes"]
+    A1["plain = format | encodeNote(note) (304 bytes) | [Zswap keys] | zeros, 384 bytes"]
     A2["contentKey = 32 random bytes"]
     A3["eph = new X25519 key pair"]
     A4["header = 0x01 | ephPub | 0x02"]
@@ -396,6 +409,18 @@ flowchart TB
 ```
 
 Source: `sealNote`, `contracts/private-vaults-delivery.ts:187-207`.
+
+Plaintext formats:
+
+| Format | Plaintext (384 bytes) | Made by |
+|---|---|---|
+| `0x01` | `0x01` \| note (304) \| zeros | `sealNote(note, address)`: the Node tests |
+| `0x02` | `0x02` \| note (304) \| payee Zswap key (32) \| depositor Zswap key (32) \| zeros | `sealNote(note, address, zswapKeys)`: the browser DApp |
+
+With format `0x02`, each party gets the Zswap keys of both parties from the
+chain, so it can claim or cancel with no message. `openSealed` gives the
+keys, and `scanInbox` puts them in `FoundVault.zswapKeys`. The blob size does
+not change.
 
 Size: header 34 + 2 wraps × 72 + nonce 24 + plain 384 + tag 16 + trailer 1 =
 603 bytes (`SEALED_SIZE`, `:60`). All blobs have the same size. The last byte
@@ -412,7 +437,7 @@ flowchart TB
     S2["shared = X25519(secretKey, ephPub)<br/>kek = HKDF(...)"]
     S3{"A wrap decrypts<br/>with kek?"}
     S4{"The body decrypts with contentKey<br/>and aad | both wraps?"}
-    S5{"Format byte 0x01<br/>and zero padding?"}
+    S5{"Format byte 0x01 or 0x02<br/>and zero padding?"}
     S6{"noteCommitment(note)<br/>== the inbox key?"}
     S7{"The commitment is<br/>a leaf of notes?"}
     S8{"encKey of the party is<br/>payee.encKey or depositor.encKey?"}

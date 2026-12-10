@@ -2,6 +2,9 @@
   "name": "linear-pay",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "ui"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22.0.0"
@@ -26,6 +29,7 @@
     "proof:down": "docker compose stop proof-server",
     "wait:dust": "vite-node scripts/wait-for-dust.ts",
     "fund:wallets": "vite-node scripts/fund-wallets.ts",
+    "fund:address": "vite-node scripts/fund-address.ts",
     "validate": "yarn env:up && yarn wait:dust && yarn test:local; status=$?; yarn env:down; exit $status"
   },
   "dependencies": {
@@ -50,6 +54,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "bn.js": "^5.2.3",
     "@types/ws": "^8.5.9",
     "typescript": "^5.7.0",
     "vite-node": "^6.0.0",

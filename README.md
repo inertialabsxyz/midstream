@@ -32,6 +32,17 @@ Type `make help` to show all targets.
 | `make env-up`, `make env-down` | Start or stop the local network |
 | `make test-local` | All devnet tests on a network that runs now |
 
+## Browser UI
+
+`ui/` is a browser DApp for the three contracts (React, Vite, Lace wallet).
+See `ui/README.md`.
+
+| Command | What it does |
+|---|---|
+| `make ui-dev` | Start the UI dev server on http://localhost:5173 |
+| `make ui-build` | Build the static site in `ui/dist` |
+| `make proof-up`, `make proof-down` | Start or stop only the proof server |
+
 ## Private vault
 
 A vault is a **note**: the coin that holds the funds, the amounts, the times,

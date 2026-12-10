@@ -290,6 +290,54 @@ in fees for each call. We did not use it.
 
 ---
 
+## 6a. Browser UI
+
+Measured with the `ui/` workspace: Vite 8.3.5, React 19, midnight-js 5.0.1,
+DApp Connector API 4.1.0.
+
+- **Vite 8 loads the WASM packages without a plugin.** `vite-plugin-wasm` and
+  `vite-plugin-top-level-await` are not necessary. The dev server still needs
+  `optimizeDeps.exclude` for `@midnightntwrk/ledger-v9`,
+  `@midnightntwrk/onchain-runtime-v4` and `@midnight-ntwrk/midnight-js-protocol`.
+  Without it, the page fails with
+  `Cannot access '__wbindgen_start' before initialization`.
+- **`compact-runtime` 0.21.0 has its own copy of `onchain-runtime-v4`**
+  (4.0.0, the root has 4.0.2). Add `resolve.dedupe` for it, so that the page
+  has one WASM instance.
+- **Do not import a file that uses `node:` modules or `Buffer`.**
+  `contracts/index.ts` uses `node:path`. The UI imports the generated contract
+  JS and the witness files directly. Shared code uses
+  `crypto.getRandomValues` and `@noble/hashes`.
+- **`fromHex` of `midnight-js-utils` returns a `Buffer`.** The UI needs the
+  `buffer` and `process` polyfills (`vite-plugin-node-polyfills`).
+- **Give `window.WebSocket` to `indexerPublicDataProvider`.** The default
+  comes from `isomorphic-ws`, which has no named export in the browser build.
+- **A browser wallet does not give its seed.** A key that the Node tests get
+  from the seed needs a different source in the browser (here: a random key
+  with a backup).
+- **A browser DApp needs the Zswap encryption key of the other party** for a
+  payout to it (`additionalCoinEncPublicKeyMappings`). Lace gives only the
+  keys of its own wallet (`getShieldedAddresses`). Deliver the keys of the
+  parties with the data of the contract.
+- **The DApp serves the proving keys.** The private vault keys are 315 MB.
+  The site is about 385 MB. A host must serve large static files.
+- **Keep secrets in a persistent private state store.** Use
+  `levelPrivateStateProvider` with `cryptoBackend: 'webcrypto'` (IndexedDB),
+  with a canary entry, so that an incorrect passphrase fails at unlock time.
+- **Do not reuse one private state provider for two contracts.** midnight-js
+  keeps the contract address in the provider during a call.
+- **A UI workspace can break the Node wallet SDK.** The browser polyfills
+  (`crypto-browserify`) need `bn.js` 4. In a yarn workspace, this moved
+  `bn.js` 4 to the root `node_modules`, and the wallet SDK node client and
+  `@polkadot/util` each got their own copy of `bn.js` 5. Then every
+  `submitTransaction` failed with `SubmissionError` and the cause
+  `Expected BN, actual <block number>`, after the node accepted the
+  transaction. Keep `bn.js` 5 as a root dependency, so that one copy is at
+  the root. To see the cause, print the error with `util.inspect`: the reason
+  is two levels down in `cause`.
+
+---
+
 ## 7. Local network (devnet)
 
 - **Ports.** The local network uses ports 6300 (proof server), 8088

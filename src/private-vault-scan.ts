@@ -17,21 +17,22 @@
 //    (noteAfterClaim), check that its commitment is a leaf of the note tree, and find
 //    the mt_index of the change coin in the claim transaction.
 
+//
+// This module has no Node.js imports, because the browser DApp uses it too.
+// It uses the global WebSocket (the browser, Node.js 22 or later, or the
+// tests that set globalThis.WebSocket).
+
 import { createClient } from 'graphql-ws';
-import { WebSocket } from 'ws';
 import { ContractState } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-runtime';
 import { Transaction } from '@midnight-ntwrk/midnight-js-protocol/v9';
 import type { PublicDataProvider } from '@midnight-ntwrk/midnight-js-types';
 import {
-  type EncryptionKeys,
-  type FoundVault,
   type Note,
-  noteAfterClaim,
-  nullifierOf,
-  privateVaultsLedger,
-  privateVaultsPureCircuits,
-  scanInbox,
-} from '../contracts/index.js';
+  ledger as privateVaultsLedger,
+  pureCircuits as privateVaultsPureCircuits,
+} from '../contracts/managed/private-vaults/contract/index.js';
+import { type EncryptionKeys, type FoundVault, scanInbox } from '../contracts/private-vaults-delivery.js';
+import { noteAfterClaim, nullifierOf } from '../contracts/private-vaults-tracking.js';
 import { coinIndexInTx, contractCoinCommitment } from './coin-index.js';
 
 /**
@@ -59,6 +60,12 @@ const ACTIONS = `subscription ($address: HexEncoded!) {
   }
 }`;
 
+const hexBytes = (hex: string): Uint8Array => {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(2 * i, 2 * i + 2), 16);
+  return out;
+};
+
 type Action = {
   __typename: string;
   entryPoint?: string;
@@ -69,8 +76,14 @@ type Action = {
  * All calls of the contract, in chain order. The subscription sends the
  * history, then new calls. It stops when no message comes for `idleMs`.
  */
-export async function vaultCalls(indexerWs: string, contractAddress: string, idleMs = 3_000): Promise<VaultCall[]> {
-  const client = createClient({ url: indexerWs, webSocketImpl: WebSocket, lazy: true, retryAttempts: 0 });
+export async function vaultCalls(
+  indexerWs: string,
+  contractAddress: string,
+  idleMs = 3_000,
+  webSocketImpl: unknown = globalThis.WebSocket,
+): Promise<VaultCall[]> {
+  if (webSocketImpl === undefined) throw new Error('No WebSocket implementation: set globalThis.WebSocket');
+  const client = createClient({ url: indexerWs, webSocketImpl, lazy: true, retryAttempts: 0 });
   const calls: VaultCall[] = [];
   try {
     await new Promise<void>((resolve, reject) => {
@@ -86,7 +99,7 @@ export async function vaultCalls(indexerWs: string, contractAddress: string, idl
             if (errors?.length) return reject(new Error(`Indexer: ${errors[0]!.message}`));
             const a = data?.contractActions;
             if (a?.__typename === 'ContractCall' && a.entryPoint !== undefined && a.transaction?.raw) {
-              const raw = new Uint8Array(Buffer.from(a.transaction.raw, 'hex'));
+              const raw = hexBytes(a.transaction.raw);
               calls.push({
                 entryPoint: a.entryPoint,
                 txId: a.transaction.identifiers?.[0] ?? a.transaction.hash,

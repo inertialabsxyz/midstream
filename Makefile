@@ -9,6 +9,10 @@
 #   make test-private-sim     in memory, no Docker
 #   make test-private-local   devnet flows (network up, wallets funded)
 #   make test-privacy-local   devnet privacy proof (network up, wallets funded)
+#
+# Browser UI (ui/):
+#   make ui-dev     dev server on http://localhost:5173 (compiles the contracts first)
+#   make ui-build   static site in ui/dist
 
 CONTRACT    := vaults
 SRC         := contracts/$(CONTRACT).compact
@@ -29,9 +33,10 @@ PRIV_JS     := $(PRIV_OUT)/contract/index.js
 PRIV_KEYS   := $(PRIV_OUT)/keys/claim.prover
 
 .DEFAULT_GOAL := help
-.PHONY: help install compile compile-fast env-up env-down wait-dust fund-wallets \
+.PHONY: help install compile compile-fast env-up env-down wait-dust fund-wallets fund-lace \
         compile-token compile-token-fast test-token-local \
-        compile-private compile-private-fast test-private-sim test-private-local test-privacy-local test-sim test test-local clean
+        compile-private compile-private-fast test-private-sim test-private-local test-privacy-local test-sim test test-local clean \
+        proof-up proof-down ui-dev ui-build ui-typecheck
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -101,6 +106,27 @@ wait-dust: ## Wait until the test wallet has DUST
 
 fund-wallets: ## Fund the depositor, payee and outsider wallets (local network)
 	yarn fund:wallets
+
+fund-lace: ## Send NIGHT to a browser wallet: make fund-lace ADDR=mn_addr_undeployed1... (local network)
+	@test -n "$(ADDR)" || (echo "Set ADDR=mn_addr_undeployed1..." && exit 1)
+	FUND_ADDR=$(ADDR) yarn fund:address
+
+proof-up: ## Start only the proof server in Docker (port 6300), for the UI
+	yarn proof:up
+
+proof-down: ## Stop the proof server
+	yarn proof:down
+
+# Browser UI (ui/). The UI serves the proving keys, so it needs the full compile.
+
+ui-dev: $(KEYS) $(TOKEN_KEYS) $(PRIV_KEYS) ## Start the UI dev server (http://localhost:5173)
+	yarn --cwd ui dev
+
+ui-build: $(KEYS) $(TOKEN_KEYS) $(PRIV_KEYS) ## Build the UI as a static site in ui/dist
+	yarn --cwd ui build
+
+ui-typecheck: $(JS) $(TOKEN_JS) $(PRIV_JS) ## Typecheck the UI
+	yarn --cwd ui typecheck
 
 # Tests.
 

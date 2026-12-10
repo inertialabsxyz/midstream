@@ -18,7 +18,10 @@ import {
   encodeNote,
   encodePaymentAddress,
   encryptionKeysFromSeed,
+  encryptionKeysFromSecret,
   openNote,
+  openSealed,
+  randomEncryptionKeys,
   privateVaultsLedger,
   privateVaultsPureCircuits,
   privateVaultsWitnesses,
@@ -78,6 +81,28 @@ describe('delivery (unit)', () => {
       expect(() => decodePaymentAddress(text)).toThrow('not a usable X25519 key');
     });
 
+    it('encodes and decodes the long form with the Zswap encryption key', () => {
+      const zswapEncKey = bytes32();
+      const text = encodePaymentAddress({ coinKey: PAYEE.coinKey.bytes, encKey: PAYEE.encKey, zswapEncKey });
+      expect(text.length).toBe('pvault1'.length + 200);
+      expect(decodePaymentAddress(text)).toEqual({ coinKey: PAYEE.coinKey.bytes, encKey: PAYEE.encKey, zswapEncKey });
+      const i = 'pvault1'.length + 150;
+      const changed = text.slice(0, i) + (text[i] === '0' ? '1' : '0') + text.slice(i + 1);
+      expect(() => decodePaymentAddress(changed)).toThrow('Incorrect checksum');
+    });
+
+    it('rejects an address of a different length or with non-hex characters', () => {
+      const text = encodePaymentAddress({ coinKey: PAYEE.coinKey.bytes, encKey: PAYEE.encKey });
+      expect(() => decodePaymentAddress(text.slice(0, -2))).toThrow('68 or 100 bytes');
+      expect(() => decodePaymentAddress(text.slice(0, -1) + 'z')).toThrow('hex');
+    });
+
+    it('a random key pair and its backup give the same keys', () => {
+      const k = randomEncryptionKeys();
+      expect(encryptionKeysFromSecret(k.secretKey)).toEqual(k);
+      expect(randomEncryptionKeys().secretKey).not.toEqual(k.secretKey);
+    });
+
     it('gives the same encryption keys for the same seed', () => {
       const seed = bytes32();
       expect(encryptionKeysFromSeed(seed)).toEqual(encryptionKeysFromSeed(seed));
@@ -100,6 +125,28 @@ describe('delivery (unit)', () => {
       const blob = sealNote(n, ADDRESS);
       expect(openNote(blob, payeeKeys.secretKey, ADDRESS)).toEqual(n);
       expect(openNote(blob, depositorKeys.secretKey, ADDRESS)).toEqual(n);
+    });
+
+    it('format 0x02: gives the Zswap keys of both parties to each recipient', () => {
+      const n = newNote();
+      const zswapKeys = { payee: bytes32(), depositor: bytes32() };
+      const blob = sealNote(n, ADDRESS, zswapKeys);
+      expect(blob.length).toBe(SEALED_SIZE);
+      expect(openSealed(blob, payeeKeys.secretKey, ADDRESS)).toEqual({ note: n, zswapKeys });
+      expect(openSealed(blob, depositorKeys.secretKey, ADDRESS)).toEqual({ note: n, zswapKeys });
+      expect(openNote(blob, payeeKeys.secretKey, ADDRESS)).toEqual(n);
+      expect(openSealed(blob, outsiderKeys.secretKey, ADDRESS)).toBeUndefined();
+      // Format 0x01 has no Zswap keys.
+      expect(openSealed(sealNote(n, ADDRESS), payeeKeys.secretKey, ADDRESS)).toEqual({ note: n });
+    });
+
+    it('format 0x02: does not decrypt when any one byte is changed', () => {
+      const blob = sealNote(newNote(), ADDRESS, { payee: bytes32(), depositor: bytes32() });
+      for (let i = 0; i < blob.length; i++) {
+        const changed = blob.slice();
+        changed[i] ^= 0x01;
+        expect(openSealed(changed, payeeKeys.secretKey, ADDRESS), `byte ${i}`).toBeUndefined();
+      }
     });
 
     it('does not decrypt with a different key', () => {
@@ -185,6 +232,16 @@ describe('delivery (contract and scan)', () => {
     sim.privateState = createPrivateVaultsPrivateState(found[0]!.note, 7n);
     const out = await sim.as(hex(PAYEE.coinKey.bytes)).at(START + 250n).call('claim', START + 250n);
     expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [hex(PAYEE.coinKey.bytes)]: 250n });
+  });
+
+  it('the scan gives the Zswap keys of a format 0x02 note', async () => {
+    const sim = await deploy();
+    const n = newNote();
+    const zswapKeys = { payee: bytes32(), depositor: bytes32() };
+    const { ledger } = await create(sim, n, sealNote(n, sim.address, zswapKeys));
+    expect(scanInbox(ledger, payeeKeys, sim.address)).toEqual([
+      { commitment: privateVaultsPureCircuits.noteCommitment(n), note: n, role: 'payee', zswapKeys },
+    ]);
   });
 
   it('an outsider finds nothing', async () => {

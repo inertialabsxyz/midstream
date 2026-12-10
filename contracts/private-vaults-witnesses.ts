@@ -7,7 +7,6 @@
 //   - coinIndex: an incorrect mt_index makes a coin spend that the chain rejects.
 //   - divide: the circuit checks the quotient and the remainder.
 
-import { randomBytes } from 'node:crypto';
 import type { MerkleTreePath, WitnessContext } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-runtime';
 import type { Ledger, Note } from './managed/private-vaults/contract';
 
@@ -48,4 +47,4 @@ export const privateVaultsWitnesses = {
 };
 
 /** A new random 32-byte value, for `rho` and the first `salt` of a note. */
-export const random32 = (): Uint8Array => new Uint8Array(randomBytes(32));
+export const random32 = (): Uint8Array => crypto.getRandomValues(new Uint8Array(32));
