@@ -41,8 +41,10 @@
 // and gives it with the coinIndex witness. An incorrect index makes a spend
 // that the chain rejects.
 //
-// Time: the caller gives `now`, and blockTimeGte makes sure that it is not
-// after the block time.
+// Time: the caller gives `now`. The circuit makes sure that it is not after
+// the block time, and not more than maxNowDelay() seconds before it. Without
+// the second check, the depositor could cancel with an old `now` and take
+// back an amount that is already due to the payee (DESIGN.md, finding F1).
 
 pragma language_version >= 0.23;
 
@@ -108,6 +110,21 @@ export pure circuit nextSalt(rho: Bytes<32>, salt: Bytes<32>): Bytes<32> {
   return persistentHash<Vector<3, Bytes<32>>>([pad(32, "private-vault:salt"), rho, salt]);
 }
 
+// The largest permitted time between `now` and the block time, in seconds.
+// It must be more than the time from `now` to the block that includes the
+// transaction: the proof, a retry, and the wait for a block. A depositor can
+// move a cancel back by this time, at most.
+export pure circuit maxNowDelay(): Uint<64> {
+  return 600;
+}
+
+// Makes sure that `now` is not after the block time, and not more than
+// maxNowDelay() seconds before it.
+circuit checkNow(now: Uint<64>): [] {
+  assert(blockTimeGte(now), "The time is in the future");
+  assert(blockTimeLt((now + maxNowDelay()) as Uint<64>), "The time is too old");
+}
+
 // The amount released at time t: total * (t - start) / (end - start),
 // rounded down. Before start it is 0. After end it is total.
 circuit releasedAt(n: Note, t: Uint<64>): Uint<64> {
@@ -128,7 +145,7 @@ circuit releasedAt(n: Note, t: Uint<64>): Uint<64> {
 
 // Gets the note from the witness. Makes sure that its commitment is a leaf
 // of `notes` and that it is not spent, and marks it as spent. Makes sure that
-// `now` is not after the block time.
+// `now` is near the block time (checkNow).
 circuit spendNote(now: Uint<64>): Note {
   const n = noteOpening();
   const c = noteCommitment(n);
@@ -140,7 +157,7 @@ circuit spendNote(now: Uint<64>): Note {
   const nf = disclose(noteNullifier(n.rho, n.salt));
   assert(!nullifiers.member(nf), "The note is already spent");
   nullifiers.insert(nf);
-  assert(blockTimeGte(disclose(now)), "The time is in the future");
+  checkNow(disclose(now));
   return n;
 }
 

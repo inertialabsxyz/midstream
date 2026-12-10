@@ -19,8 +19,10 @@
 //
 // Time: a circuit cannot read the block time. It can only compare the block
 // time with a value. Thus the caller gives `now`, and the circuit makes sure
-// that `now` is not after the block time. The caller cannot use a time in the
-// future to get more than is due.
+// that `now` is not after the block time, and not more than maxNowDelay()
+// seconds before it. The caller cannot use a time in the future to get more
+// than is due. The depositor cannot cancel with an old time to take back an
+// amount that is already due to the payee (docs/private-vault/DESIGN.md, F1).
 
 pragma language_version >= 0.23;
 
@@ -82,9 +84,18 @@ circuit releasedAt(v: Vault, t: Uint<64>): Uint<64> {
   return q;
 }
 
-// Makes sure that `now` is not after the block time.
+// The largest permitted time between `now` and the block time, in seconds.
+// It must be more than the time from `now` to the block that includes the
+// transaction. A depositor can move a cancel back by this time, at most.
+export pure circuit maxNowDelay(): Uint<64> {
+  return 600;
+}
+
+// Makes sure that `now` is not after the block time, and not more than
+// maxNowDelay() seconds before it.
 circuit checkNow(now: Uint<64>): [] {
   assert(blockTimeGte(now), "The time is in the future");
+  assert(blockTimeLt((now + maxNowDelay()) as Uint<64>), "The time is too old");
 }
 
 circuit payNight(amount: Uint<64>, to: UserAddress): [] {

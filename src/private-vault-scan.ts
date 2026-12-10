@@ -165,8 +165,9 @@ export const transcriptHas = (tx: unknown, entryPoint: string, value: Uint8Array
 
 /**
  * The value `now` of a claim (or cancel), from its public transcript.
- * blockTimeGte(now) is the only time check of the circuit; it pushes `now` as
- * an 8-byte little-endian cell just before its `lt` operation.
+ * checkNow has two time checks: blockTimeGte(now), then
+ * blockTimeLt(now + maxNowDelay()). Each pushes its time as an 8-byte
+ * little-endian cell just before its `lt` operation.
  */
 export const callTime = (tx: unknown, entryPoint: 'claim' | 'cancel'): bigint => {
   type Call = { entryPoint?: string; guaranteedTranscript?: { program: unknown[] } };
@@ -186,7 +187,10 @@ export const callTime = (tx: unknown, entryPoint: 'claim' | 'cancel'): bigint =>
       });
     }
   }
-  if (times.length !== 1) throw new Error(`Expected one time check in the ${entryPoint} transcript, found ${times.length}`);
+  const delay = privateVaultsPureCircuits.maxNowDelay();
+  if (times.length !== 2 || times[1] !== times[0]! + delay) {
+    throw new Error(`Expected the time checks [now, now + ${delay}] in the ${entryPoint} transcript, found [${times.join(', ')}]`);
+  }
   return times[0]!;
 };
 

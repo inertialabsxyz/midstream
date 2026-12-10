@@ -80,6 +80,8 @@ make env-down
 
 ### Documents
 
+- `docs/private-vault/DESIGN.md`: the design, with process and swimlane
+  diagrams, and a checklist for the verification.
 - `docs/private-vault/THREAT-MODEL.md`: what is public, the limits of the
   privacy, and what each party learns about the other.
 - `docs/private-vault/PROGRESS.md`: the evidence (tests, measurements,
@@ -94,3 +96,6 @@ make env-down
   It is not reset (decision 7.4).
 - The privacy depends on the number of vaults in the contract (see the threat
   model).
+- A claim or a cancel must use a time (`now`) in the 600 s before the block
+  time. A transaction that waits longer for a block fails: make it again. A
+  depositor can move a cancel back by up to 599 s.

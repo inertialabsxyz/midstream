@@ -20,6 +20,7 @@ import {
   nullifierOf,
 } from '../../contracts';
 import { simCoin } from './coins.js';
+import { callTime } from '../private-vault-scan.js';
 import { assertNotInPublicState, findInPublicState } from './privacy.js';
 import { Sim, expectRejects, shieldedOutputs, shieldedPaidByRecipient, shieldedSpent } from './sim.js';
 
@@ -39,7 +40,8 @@ const START = T0 + 100n;
 const END = START + 1000n;
 const TOTAL = 1000n;
 
-const { noteCommitment, noteNullifier, nextSalt } = privateVaultsPureCircuits;
+const { noteCommitment, noteNullifier, nextSalt, maxNowDelay } = privateVaultsPureCircuits;
+const MAX_DELAY = maxNowDelay();
 
 type VaultLedger = ReturnType<typeof privateVaultsLedger>;
 /** True if the commitment of `note` is a leaf of the note tree. */
@@ -85,6 +87,12 @@ const claimAt = async (sim: VaultSim, t: bigint) => {
   return out;
 };
 const cancelAt = (sim: VaultSim, t: bigint) => sim.at(t).call('cancel', t);
+/** Claims at block time `block` with `now`, and keeps the new note in the private state. */
+const claimAt2 = async (sim: VaultSim, block: bigint, now: bigint) => {
+  const out = await sim.at(block).call('claim', now);
+  sim.privateState = createPrivateVaultsPrivateState(out.result, 8n);
+  return out;
+};
 
 describe('private vault (in memory)', () => {
   describe('createVault', () => {
@@ -219,6 +227,16 @@ describe('private vault (in memory)', () => {
       const sim = await deploy();
       await createVault(sim);
       await expectRejects(() => sim.at(START + 100n).call('claim', START + 101n), 'The time is in the future');
+    });
+
+    it('rejects a time that is maxNowDelay() or more before the block time, and accepts one second less', async () => {
+      expect(MAX_DELAY).toBe(600n);
+      const sim = await deploy();
+      await createVault(sim);
+      const block = START + 900n;
+      await expectRejects(() => sim.at(block).call('claim', block - MAX_DELAY), 'The time is too old');
+      const out = await claimAt2(sim, block, block - MAX_DELAY + 1n);
+      expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [payeeHex]: 301n });
     });
 
     it('rejects a divide witness that gives an incorrect result', async () => {
@@ -368,6 +386,29 @@ describe('private vault (in memory)', () => {
       const sim = await deploy();
       await createVault(sim);
       await expectRejects(() => sim.at(START + 100n).call('cancel', START + 101n), 'The time is in the future');
+    });
+
+    // DESIGN.md, finding F1: without a lower limit on `now`, the depositor
+    // could cancel with an old time and take back what is due to the payee.
+    it('the depositor cannot cancel with an old time to take back what is due to the payee', async () => {
+      const sim = await deploy();
+      await createVault(sim);
+      // At START + 900, 900 is due to the payee. The attack: now = START + 1.
+      const block = START + 900n;
+      sim.as(depositorHex);
+      await expectRejects(() => sim.at(block).call('cancel', START + 1n), 'The time is too old');
+      await expectRejects(() => sim.at(block).call('cancel', block - MAX_DELAY), 'The time is too old');
+      expect(isSpent(sim.ledger(), sim.privateState.note!)).toBe(false);
+      // The oldest time that passes moves the cancel back by less than maxNowDelay().
+      const out = await sim.at(block).call('cancel', block - MAX_DELAY + 1n);
+      expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [payeeHex]: 301n, [depositorHex]: 699n });
+    });
+
+    it('a cancel with the time of the block pays the payee all that is due', async () => {
+      const sim = await deploy();
+      await createVault(sim);
+      const out = await sim.as(depositorHex).at(START + 900n).call('cancel', START + 900n);
+      expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [payeeHex]: 900n, [depositorHex]: 100n });
     });
 
     describe('an outsider without the opening', () => {
@@ -535,6 +576,19 @@ describe('private vault (in memory)', () => {
       const out = await claimAt(sim, END + 5n);
       expect(out.result.claimed).toBe(TOTAL);
       expect(noteAfterClaim(note, END + 5n)).toBeUndefined();
+    });
+
+    it('callTime reads `now` from the public transcript of a claim and of a cancel', async () => {
+      const sim = await deploy();
+      await createVault(sim);
+      // The form of a decoded transaction that callTime reads.
+      const asTx = (entryPoint: string, program: unknown[]) => ({
+        intents: new Map([[1, { actions: [{ entryPoint, guaranteedTranscript: { program } }] }]]),
+      });
+      const claimed = await claimAt2(sim, START + 400n, START + 333n);
+      expect(callTime(asTx('claim', claimed.transcript), 'claim')).toBe(START + 333n);
+      const cancelled = await sim.at(START + 700n).call('cancel', START + 650n);
+      expect(callTime(asTx('cancel', cancelled.transcript), 'cancel')).toBe(START + 650n);
     });
 
     it('rejects a time at which nothing is due', () => {

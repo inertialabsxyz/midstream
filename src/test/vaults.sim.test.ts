@@ -24,6 +24,7 @@ const T0 = 1_800_000_000n;
 const START = T0 + 100n;
 const END = START + 1000n;
 const TOTAL = 1000n;
+const MAX_DELAY = pureCircuits.maxNowDelay();
 
 const deploy = (w = witnesses) =>
   Sim.deploy({ contract: new Contract(w), ledger, privateState: createVaultsPrivateState(DEPOSITOR_SK) });
@@ -152,6 +153,16 @@ describe('timed vault (in memory)', () => {
       await expectRejects(() => sim.at(START + 100n).call('claim', id, START + 900n), 'The time is in the future');
     });
 
+    it('rejects a time that is maxNowDelay() or more before the block time, and accepts one second less', async () => {
+      expect(MAX_DELAY).toBe(600n);
+      const sim = await deploy();
+      const id = await createVault(sim);
+      const block = START + 900n;
+      await expectRejects(() => sim.at(block).call('claim', id, block - MAX_DELAY), 'The time is too old');
+      const out = await sim.at(block).call('claim', id, block - MAX_DELAY + 1n);
+      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 301n });
+    });
+
     it('rejects a vault that does not exist', async () => {
       const sim = await deploy();
       await expectRejects(() => claimAt(sim, 7n, START + 500n), 'No such vault');
@@ -245,6 +256,21 @@ describe('timed vault (in memory)', () => {
       const sim = await deploy();
       const id = await createVault(sim);
       await expectRejects(() => sim.at(START).call('cancel', id, START + 900n), 'The time is in the future');
+    });
+
+    // docs/private-vault/DESIGN.md, finding F1: without a lower limit on
+    // `now`, the depositor could cancel with an old time and take back what
+    // is due to the payee.
+    it('the depositor cannot cancel with an old time to take back what is due to the payee', async () => {
+      const sim = await deploy();
+      const id = await createVault(sim);
+      // At START + 900, 900 is due to the payee. The attack: now = START + 1.
+      const block = START + 900n;
+      await expectRejects(() => sim.at(block).call('cancel', id, START + 1n), 'The time is too old');
+      await expectRejects(() => sim.at(block).call('cancel', id, block - MAX_DELAY), 'The time is too old');
+      expect(sim.ledger().vaults.member(id)).toBe(true);
+      const out = await sim.at(block).call('cancel', id, block - MAX_DELAY + 1n);
+      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 301n, [hex(REFUND)]: 699n });
     });
   });
 });

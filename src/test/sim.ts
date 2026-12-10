@@ -126,7 +126,7 @@ export class Sim<C extends SimContract<PS>, PS, L> {
   async call<K extends CircuitName<C>>(
     circuit: K,
     ...args: CircuitArgs<C, K>
-  ): Promise<{ result: CircuitResult<C, K>; ledger: L; effects: Effects; zswap: EncodedZswapLocalState }> {
+  ): Promise<{ result: CircuitResult<C, K>; ledger: L; effects: Effects; zswap: EncodedZswapLocalState; transcript: unknown[] }> {
     const context: CircuitContext<PS> = createCircuitContext({
       circuitId: circuit,
       contractAddress: this.address,
@@ -144,6 +144,8 @@ export class Sim<C extends SimContract<PS>, PS, L> {
       result: out.result as CircuitResult<C, K>,
       ledger: this.ledger(),
       effects: out.context.callContext.currentQueryContext.effects,
+      // The public transcript (the ledger operations) of the call.
+      transcript: ((out.context as { callProofDataTrace?: { publicTranscript: unknown[] }[] }).callProofDataTrace?.at(-1)?.publicTranscript ?? []),
       zswap: out.context.callContext.currentZswapLocalState ?? {
         coinPublicKey: { bytes: new Uint8Array(32) },
         currentIndex: 0n,
