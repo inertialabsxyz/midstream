@@ -1,13 +1,19 @@
-// Devnet tests for the private timed vault, Phase 2 version (local network,
+// Devnet tests for the private timed vault, Phase 3 version (local network,
 // real proofs).
 //
 //   make env-up && make wait-dust && make fund-wallets
 //   make test-private-local
 //
-// The depositor wallet makes all the calls: in Phase 2 only the depositor has
-// the note. The payouts go to the payee wallet. The test recovers the mt_index
-// of each vault coin and change coin from the indexer (plan.md fact 16), and
+// Phase 2 flow: the depositor wallet creates a vault and claims it three
+// times. The payouts go to the payee wallet. The test recovers the mt_index of
+// each vault coin and change coin from the indexer (plan.md fact 16), and
 // records the proof time of each call.
+//
+// Phase 3 races: two wallets (depositor and outsider) submit transactions
+// that were made from the same ledger state. Each wallet has its own private
+// state store. A barrier in the proof provider holds each proved transaction
+// until all transactions of the race are proved, so that the wallets submit
+// them at almost the same time.
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { WebSocket } from 'ws';
@@ -70,28 +76,50 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 const record = (msg: string) => console.log(`RESULT ${msg}`);
 
-describe('private vault, Phase 2 (devnet)', () => {
+describe('private vault, Phase 3 (devnet)', () => {
   const config = getConfig();
   if (config.networkId !== 'undeployed') throw new Error('private-vaults.test.ts is for the local network only');
   const envConfig: EnvironmentConfiguration = { walletNetworkId: config.networkId, ...config };
 
   let depositor: MidnightWalletProvider;
   let payee: MidnightWalletProvider;
+  let outsider: MidnightWalletProvider;
   let tokenProviders: VaultsProviders;
   let providers: VaultsProviders;
+  let payeeProviders: VaultsProviders;
+  let outsiderProviders: VaultsProviders;
   let vaultAddress: ContractAddress;
   let color: TokenColor;
   /** Proof time in ms for each proved call, in sequence. */
   const proofTimes: { label: string; ms: number }[] = [];
   let currentLabel = '';
+  /** While a race runs: each proof waits here until all proofs of the race are done. */
+  let barrier: (() => Promise<void>) | undefined;
 
-  /** A proof provider that records the time of each proof. */
-  const timed = (p: ProofProvider): ProofProvider => ({
+  /**
+   * A barrier for n parties. A call that fails before its proof also arrives
+   * (see `race`), so that the other calls do not wait for all time.
+   */
+  const makeBarrier = (n: number) => {
+    let arrived = 0;
+    let release!: () => void;
+    const all = new Promise<void>((resolve) => (release = resolve));
+    return () => {
+      arrived += 1;
+      if (arrived >= n) release();
+      return all;
+    };
+  };
+
+  /** A proof provider that records the time of each proof, and waits at the barrier. */
+  const timed = (p: ProofProvider, who: string): ProofProvider => ({
     supportedEras: p.supportedEras,
     proveTx: async (...args: Parameters<ProofProvider['proveTx']>) => {
+      const label = currentLabel || who;
       const t0 = Date.now();
       const out = await p.proveTx(...args);
-      proofTimes.push({ label: currentLabel, ms: Date.now() - t0 });
+      proofTimes.push({ label, ms: Date.now() - t0 });
+      if (barrier) await barrier();
       return out;
     },
   } as ProofProvider);
@@ -109,59 +137,154 @@ describe('private vault, Phase 2 (devnet)', () => {
     encKey: random32(),
   });
 
-  /** Calls a circuit of the vault. The payee gets payouts, so its encryption key is in the mapping. */
-  const call = async (label: string, circuitId: 'createVault' | 'claim' | 'cancel', args: unknown[]) => {
-    currentLabel = label;
-    const res = await submitCallTx(providers, {
+  /**
+   * Calls a circuit of the vault with the providers of one wallet (the
+   * depositor if not given). The payee gets payouts, so its encryption key is
+   * in the mapping.
+   */
+  const call = async (label: string, circuitId: 'createVault' | 'claim' | 'cancel', args: unknown[], by?: VaultsProviders) => {
+    if (!barrier) currentLabel = label;
+    const res = await submitCallTx(by ?? providers, {
       compiledContract: CompiledPrivateVaultsContract,
       contractAddress: vaultAddress,
       privateStateId: PRIVATE_STATE_ID,
       circuitId,
       args,
-      additionalCoinEncPublicKeyMappings: encryptionKeys(payee),
-    } as unknown as Parameters<typeof submitCallTx>[1]);
+      additionalCoinEncPublicKeyMappings: encryptionKeys(payee, depositor, outsider),
+    } as unknown as Parameters<typeof submitCallTx>[1])
+      .catch((e: unknown) => {
+        // String() shows the full chain of a FiberFailure, with the node code.
+        record(`${label}: failed: ${String(e).replace(/\s+/g, ' ').slice(0, 1500)}`);
+        throw e;
+      })
+      .finally(() => {
+        if (!barrier) currentLabel = '';
+      });
     expect(res.public.status).toEqual(SucceedEntirely);
-    record(`${label}: tx ${res.public.txId}`);
+    record(`${label}: tx ${res.public.txId} block ${res.public.blockHeight}`);
     return res;
   };
 
+  /** Labels of the calls that the DApp retried after FailFallible. */
+  const retried: string[] = [];
+
+  /**
+   * The DApp behavior for a race (decision for Phase 3: upgrade, and retry).
+   * If the transaction ends with FailFallible, nothing of the fallible part is
+   * on chain, and the tokens did not move: only the fee is lost. If the node
+   * rejects the transaction at submission (for example "guaranteed execution
+   * would fail: ran out of gas budget"), nothing is on chain and no fee is
+   * lost. In both cases, build the call again from the new ledger state and
+   * submit it one more time. A different error (for example "The note is
+   * already spent") is not retried.
+   */
+  const callWithRetry = async (label: string, circuitId: 'createVault' | 'claim' | 'cancel', args: unknown[], by?: VaultsProviders) => {
+    try {
+      return await call(label, circuitId, args, by);
+    } catch (e) {
+      const reason = String(e).includes("'FailFallible'") ? 'FailFallible' : String(e).includes('submitTx rejected') ? 'rejected at submission' : undefined;
+      if (!reason) throw e;
+      retried.push(`${label} (${reason})`);
+      record(`${label}: ${reason}, retry from the new state`);
+      // The wallet must see that the coins of the failed part are free again.
+      await sleep(15_000);
+      return call(`${label}-retry`, circuitId, args, by);
+    }
+  };
+
+  /** Puts a note and the mt_index of its coin in the private state of each wallet in `to`. */
+  const give = async (note: Note, index: bigint, ...to: VaultsProviders[]) => {
+    for (const p of to.length ? to : [providers]) {
+      await p.privateStateProvider.forContract(vaultAddress).set(PRIVATE_STATE_ID, createPrivateVaultsPrivateState(note, index));
+    }
+  };
+
   /** Recovers the mt_index of a vault coin, and puts the note in the private state. */
-  const track = async (res: { public: unknown }, note: Note) => {
+  const track = async (res: { public: unknown }, note: Note, ...to: VaultsProviders[]) => {
     const index = await contractCoinMtIndex(config.indexer, res.public as TxWithOutputs, note.coin, vaultAddress);
-    await providers.privateStateProvider.forContract(vaultAddress).set(PRIVATE_STATE_ID, createPrivateVaultsPrivateState(note, index));
+    await give(note, index, ...to);
     record(`note claimed=${note.claimed}, coin value=${note.coin.value}, mt_index=${index}`);
     return index;
+  };
+
+  /**
+   * Runs calls at the same time. Each call is made from the same ledger
+   * state, because no call is submitted before all are proved.
+   */
+  const race = async <T>(calls: (() => Promise<T>)[]) => {
+    const b = makeBarrier(calls.length);
+    barrier = b;
+    try {
+      return await Promise.allSettled(
+        calls.map((c) =>
+          c().catch((e: unknown) => {
+            void b();
+            throw e;
+          }),
+        ),
+      );
+    } finally {
+      barrier = undefined;
+      currentLabel = '';
+    }
+  };
+
+  /** A new note for a vault that started 10 minutes ago and ends in 50 minutes. */
+  const runningNote = (from: MidnightWalletProvider): Note => {
+    const start = nowSeconds() - 600n;
+    return {
+      coin: freshCoin(color, TOTAL),
+      total: TOTAL,
+      claimed: 0n,
+      start,
+      end: start + 3600n,
+      payee: party(payee),
+      depositor: party(from),
+      rho: random32(),
+      salt: random32(),
+    };
   };
 
   beforeAll(async () => {
     depositor = await open(TEST_WALLETS.depositor);
     payee = await open(TEST_WALLETS.payee);
+    outsider = await open(TEST_WALLETS.outsider);
     tokenProviders = buildProviders(depositor, demoTokenZkConfigPath, config);
-    const p = buildProviders(depositor, privateVaultsZkConfigPath, config);
-    providers = { ...p, proofProvider: timed(p.proofProvider) };
+    const vaultProviders = (w: MidnightWalletProvider, who: string) => {
+      const p = buildProviders(w, privateVaultsZkConfigPath, config);
+      return { ...p, proofProvider: timed(p.proofProvider, who) };
+    };
+    providers = vaultProviders(depositor, 'depositor');
+    payeeProviders = vaultProviders(payee, 'payee');
+    outsiderProviders = vaultProviders(outsider, 'outsider');
   });
 
   afterAll(async () => {
     if (proofTimes.length > 0) {
+      record(`RETRIES: ${retried.length ? retried.join(', ') : 'none'}`);
       record(`PROOF TIMES: ${proofTimes.map((t) => `${t.label}=${t.ms}ms`).join(', ')}`);
     }
     await depositor?.stop();
     await payee?.stop();
+    await outsider?.stop();
   });
 
-  it('deploys the demo token and mints to the depositor', async () => {
+  it('deploys the demo token and mints to the depositor and the outsider', async () => {
     const token = await deployContract(tokenProviders, {
       compiledContract: CompiledDemoTokenContract,
     } as unknown as Parameters<typeof deployContract>[1]);
     color = tokenColor(DEMO_TOKEN_DOMAIN, token.deployTxData.public.contractAddress);
-    const before = await shieldedBalance(depositor, color);
-    await submitCallTx(tokenProviders, {
-      compiledContract: CompiledDemoTokenContract,
-      contractAddress: token.deployTxData.public.contractAddress,
-      circuitId: 'mint',
-      args: [recipientOf(depositor), MINTED, mintNonce()],
-    } as unknown as Parameters<typeof submitCallTx>[1]);
-    await waitForShieldedBalance(depositor, color, before + MINTED, { logger });
+    for (const w of [depositor, outsider]) {
+      const before = await shieldedBalance(w, color);
+      await submitCallTx(tokenProviders, {
+        compiledContract: CompiledDemoTokenContract,
+        contractAddress: token.deployTxData.public.contractAddress,
+        circuitId: 'mint',
+        args: [recipientOf(w), MINTED, mintNonce()],
+        additionalCoinEncPublicKeyMappings: encryptionKeys(w),
+      } as unknown as Parameters<typeof submitCallTx>[1]);
+      await waitForShieldedBalance(w, color, before + MINTED, { logger });
+    }
   });
 
   it('deploys the private vault', async () => {
@@ -171,10 +294,16 @@ describe('private vault, Phase 2 (devnet)', () => {
       initialPrivateState: createPrivateVaultsPrivateState(),
     } as unknown as Parameters<typeof deployContract>[1]);
     vaultAddress = deployed.deployTxData.public.contractAddress;
+    // Each wallet has its own private state store. A call needs a private
+    // state, also when the circuit does not read it (createVault).
+    for (const p of [payeeProviders, outsiderProviders]) {
+      await p.privateStateProvider.forContract(vaultAddress).set(PRIVATE_STATE_ID, createPrivateVaultsPrivateState());
+    }
     logger.info(`Private vault at ${vaultAddress}`);
   });
 
-  describe('create, claim two times, claim the rest', () => {
+  // PHASE3_ONLY=1 skips this flow (about 6 minutes) while the races are examined.
+  describe.skipIf(process.env['PHASE3_ONLY'] === '1')('create, claim two times, claim the rest', () => {
     let note: Note;
     let payeeStart: bigint;
 
@@ -229,6 +358,76 @@ describe('private vault, Phase 2 (devnet)', () => {
       await claimOnce('claim3');
       expect(note.claimed).toEqual(TOTAL);
       expect(await shieldedBalance(payee, color)).toEqual(payeeStart + TOTAL);
+    });
+  });
+
+  describe('races (Phase 3)', () => {
+    let noteA: Note;
+    let noteB: Note;
+
+    it('the outsider can create a vault (no race)', async () => {
+      await call('outsiderCreate', 'createVault', [runningNote(outsider)], outsiderProviders);
+    });
+
+    it('two createVault transactions made from the same state both succeed', async () => {
+      noteA = runningNote(depositor);
+      noteB = runningNote(outsider);
+      const [a, b] = await race([
+        () => callWithRetry('raceCreateA', 'createVault', [noteA], providers),
+        () => callWithRetry('raceCreateB', 'createVault', [noteB], outsiderProviders),
+      ]);
+      expect(a.status).toBe('fulfilled');
+      expect(b.status).toBe('fulfilled');
+      if (a.status !== 'fulfilled' || b.status !== 'fulfilled') return;
+      record(`race create: blocks ${a.value.public.blockHeight} and ${b.value.public.blockHeight}`);
+      await track(a.value, noteA, providers);
+      await track(b.value, noteB, outsiderProviders);
+    });
+
+    it('claims on two different vaults in the same block both succeed', async () => {
+      const payeeBefore = await shieldedBalance(payee, color);
+      const [a, b] = await race([
+        () => callWithRetry('raceClaimA', 'claim', [nowSeconds()], providers),
+        () => callWithRetry('raceClaimB', 'claim', [nowSeconds()], outsiderProviders),
+      ]);
+      for (const r of [a, b]) if (r.status === 'rejected') record(`race claim: failed: ${String((r.reason as Error).message)}`);
+      expect(a.status).toBe('fulfilled');
+      expect(b.status).toBe('fulfilled');
+      if (a.status !== 'fulfilled' || b.status !== 'fulfilled') return;
+      const [ha, hb] = [a.value.public.blockHeight, b.value.public.blockHeight];
+      record(`race claim: blocks ${ha} and ${hb} (${ha === hb ? 'same block' : 'different blocks'})`);
+      const nextA = a.value.private.result as Note;
+      const nextB = b.value.private.result as Note;
+      const due = nextA.claimed + nextB.claimed;
+      expect(await waitForShieldedBalance(payee, color, payeeBefore + due, { logger })).toEqual(payeeBefore + due);
+      noteA = nextA;
+      noteB = nextB;
+      // The depositor and the payee both have the next note of vault A.
+      await track(a.value, noteA, providers, payeeProviders);
+      await track(b.value, noteB, outsiderProviders);
+    });
+
+    it('a claim and a cancel on the same note: one succeeds, one fails', async () => {
+      const payeeBefore = await shieldedBalance(payee, color);
+      const depositorBefore = await shieldedBalance(depositor, color);
+      const [claim, cancel] = await race([
+        () => callWithRetry('raceSpendClaim', 'claim', [nowSeconds()], payeeProviders),
+        () => callWithRetry('raceSpendCancel', 'cancel', [nowSeconds()], providers),
+      ]);
+      for (const [name, r] of [['claim', claim], ['cancel', cancel]] as const) {
+        record(`race spend: ${name} ${r.status === 'fulfilled' ? 'succeeded' : `failed: ${String((r.reason as Error).message).slice(0, 300)}`}`);
+      }
+      expect([claim.status, cancel.status].filter((s) => s === 'fulfilled')).toHaveLength(1);
+
+      // The payee got a payout from the call that succeeded. After a cancel,
+      // the depositor also got the refund.
+      const payeeAfter = await waitForShieldedBalance(payee, color, (b) => b > payeeBefore, { logger });
+      if (cancel.status === 'fulfilled') {
+        const depositorAfter = await waitForShieldedBalance(depositor, color, (b) => b > depositorBefore, { logger });
+        expect(payeeAfter - payeeBefore + (depositorAfter - depositorBefore)).toEqual(TOTAL - noteA.claimed);
+      } else if (claim.status === 'fulfilled') {
+        expect(payeeAfter - payeeBefore).toEqual((claim.value.private.result as Note).claimed - noteA.claimed);
+      }
     });
   });
 

@@ -1,4 +1,4 @@
-// In-memory tests for the private timed vault (Phase 2 version).
+// In-memory tests for the private timed vault (Phase 3 version).
 //
 //   make test-sim
 //
@@ -35,7 +35,13 @@ const START = T0 + 100n;
 const END = START + 1000n;
 const TOTAL = 1000n;
 
-const { noteCommitment, nextSalt } = privateVaultsPureCircuits;
+const { noteCommitment, noteNullifier, nextSalt } = privateVaultsPureCircuits;
+
+type VaultLedger = ReturnType<typeof privateVaultsLedger>;
+/** True if the commitment of `note` is a leaf of the note tree. */
+const inTree = (l: VaultLedger, note: Note) => l.notes.findPathForLeaf(noteCommitment(note)) !== undefined;
+/** True if the nullifier of `note` is in the nullifier set (the note is spent). */
+const isSpent = (l: VaultLedger, note: Note) => l.nullifiers.member(noteNullifier(note.rho, note.salt));
 
 const newNote = (total = TOTAL, start = START, end = END): Note => ({
   coin: simCoin(total, COLOR),
@@ -80,8 +86,9 @@ describe('private vault (in memory)', () => {
       const note = newNote();
       const out = await sim.at(T0).call('createVault', note);
 
-      expect(out.ledger.notes.size()).toBe(1n);
-      expect(out.ledger.notes.member(noteCommitment(note))).toBe(true);
+      expect(out.ledger.notes.firstFree()).toBe(1n);
+      expect(inTree(out.ledger, note)).toBe(true);
+      expect(isSpent(out.ledger, note)).toBe(false);
       // The coin goes to the contract: one coin received, no payout.
       expect(out.effects.claimedShieldedReceives).toHaveLength(1);
       expect(shieldedPaidByRecipient(out.zswap)).toEqual({});
@@ -144,10 +151,14 @@ describe('private vault (in memory)', () => {
       expect(change).toHaveLength(1);
       expect(change[0]!.coin).toEqual(next.coin);
 
-      expect(before.notes.member(noteCommitment(old))).toBe(true);
-      expect(out.ledger.notes.member(noteCommitment(old))).toBe(false);
-      expect(out.ledger.notes.member(noteCommitment(next))).toBe(true);
-      expect(out.ledger.notes.size()).toBe(1n);
+      // The old note stays in the tree, and its nullifier marks it as spent.
+      expect(isSpent(before, old)).toBe(false);
+      expect(inTree(out.ledger, old)).toBe(true);
+      expect(isSpent(out.ledger, old)).toBe(true);
+      expect(inTree(out.ledger, next)).toBe(true);
+      expect(isSpent(out.ledger, next)).toBe(false);
+      expect(out.ledger.notes.firstFree()).toBe(2n);
+      expect(out.ledger.nullifiers.size()).toBe(1n);
     });
 
     it('pays only the new amount on a second claim', async () => {
@@ -175,7 +186,9 @@ describe('private vault (in memory)', () => {
       expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [payeeHex]: 750n });
       expect(shieldedOutputs(out.zswap).filter((o) => !o.toUser)).toHaveLength(0);
       expect(out.result.claimed).toBe(TOTAL);
-      expect(out.ledger.notes.size()).toBe(0n);
+      // Two notes (create and claim 1), both spent. The last claim makes no note.
+      expect(out.ledger.notes.firstFree()).toBe(2n);
+      expect(out.ledger.nullifiers.size()).toBe(2n);
     });
 
     it('rounds down, and pays all of the total at the end', async () => {
@@ -219,13 +232,23 @@ describe('private vault (in memory)', () => {
       const old = sim.privateState.note!;
       await claimAt(sim, START + 250n);
       sim.privateState = createPrivateVaultsPrivateState(old, 7n);
-      await expectRejects(() => claimAt(sim, START + 500n), 'Unknown note');
+      await expectRejects(() => claimAt(sim, START + 500n), 'The note is already spent');
+      await expectRejects(() => cancelAt(sim, START + 500n), 'The note is already spent');
     });
   });
 
   describe('incorrect opening', () => {
     // Each case changes one field of the note. The commitment is then
-    // different, so the contract does not know the note.
+    // different, and it is not a leaf of the tree. The honest notePath witness
+    // cannot find a path for it, so these tests use a dishonest witness: it
+    // takes the path of the real note and puts the changed commitment in the
+    // leaf. The root of that path is not a root of the tree, so the circuit
+    // rejects it.
+    let realLeaf: Uint8Array;
+    const forgedPath: typeof privateVaultsWitnesses.notePath = (ctx, c) => {
+      const path = ctx.ledger.notes.findPathForLeaf(c) ?? { ...ctx.ledger.notes.findPathForLeaf(realLeaf)!, leaf: c };
+      return [ctx.privateState, path];
+    };
     const changes: Record<string, (n: Note) => Note> = {
       'coin.nonce': (n) => ({ ...n, coin: { ...n.coin, nonce: bytes32() } }),
       'coin.color': (n) => ({ ...n, coin: { ...n.coin, color: bytes32() } }),
@@ -244,8 +267,9 @@ describe('private vault (in memory)', () => {
 
     for (const [field, change] of Object.entries(changes)) {
       it(`rejects a claim and a cancel with a changed ${field}`, async () => {
-        const sim = await deploy();
+        const sim = await deploy({ ...privateVaultsWitnesses, notePath: forgedPath });
         await createVault(sim);
+        realLeaf = noteCommitment(sim.privateState.note!);
         sim.privateState = createPrivateVaultsPrivateState(change(sim.privateState.note!), 7n);
         await expectRejects(() => claimAt(sim, START + 500n), 'Unknown note');
         await expectRejects(() => cancelAt(sim, START + 500n), 'Unknown note');
@@ -259,7 +283,8 @@ describe('private vault (in memory)', () => {
       await createVault(sim);
       const out = await cancelAt(sim, START);
       expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [depositorHex]: TOTAL });
-      expect(out.ledger.notes.size()).toBe(0n);
+      expect(out.ledger.nullifiers.size()).toBe(1n);
+      expect(out.ledger.notes.firstFree()).toBe(1n);
     });
 
     it('during the period, pays the payee what is due and refunds the remainder', async () => {
@@ -267,7 +292,8 @@ describe('private vault (in memory)', () => {
       await createVault(sim);
       const out = await cancelAt(sim, START + 250n);
       expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [payeeHex]: 250n, [depositorHex]: 750n });
-      expect(out.ledger.notes.size()).toBe(0n);
+      expect(out.ledger.nullifiers.size()).toBe(1n);
+      expect(out.ledger.notes.firstFree()).toBe(1n);
     });
 
     it('after a claim, pays the payee only the new amount', async () => {
@@ -293,16 +319,115 @@ describe('private vault (in memory)', () => {
     });
   });
 
+  describe('note tree and nullifiers', () => {
+    it('rejects a path for a different leaf', async () => {
+      // The witness gives the path of another note (a valid path to a real root).
+      let other: Uint8Array;
+      const sim = await deploy({
+        ...privateVaultsWitnesses,
+        notePath: (ctx) => [ctx.privateState, ctx.ledger.notes.findPathForLeaf(other)!],
+      });
+      const otherNote = newNote();
+      await createVault(sim, otherNote);
+      other = noteCommitment(otherNote);
+      await createVault(sim);
+      await expectRejects(() => claimAt(sim, START + 250n), 'The path is for a different note');
+      await expectRejects(() => cancelAt(sim, START + 250n), 'The path is for a different note');
+    });
+
+    it('accepts a claim with a proof against an old root after more inserts', async () => {
+      // Keep the path from the time of the create. Then insert more notes, so
+      // that the root of the tree changes. The claim uses the old path.
+      let saved: ReturnType<VaultLedger['notes']['findPathForLeaf']>;
+      const sim = await deploy({ ...privateVaultsWitnesses, notePath: (ctx) => [ctx.privateState, saved!] });
+      const note = newNote();
+      const { ledger: atCreate } = await createVault(sim, note);
+      saved = atCreate.notes.findPathForLeaf(noteCommitment(note));
+      const oldRoot = atCreate.notes.root();
+
+      const other = newNote();
+      const { ledger: later } = await sim.at(T0).call('createVault', other);
+      await sim.at(T0).call('createVault', newNote());
+      expect(later.notes.root()).not.toEqual(oldRoot);
+
+      sim.privateState = createPrivateVaultsPrivateState(note, 7n);
+      const out = await claimAt(sim, START + 250n);
+      expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [payeeHex]: 250n });
+      expect(out.ledger.notes.firstFree()).toBe(4n);
+    });
+
+    it('rejects a path whose root was never a root of the tree', async () => {
+      const sim = await deploy({
+        ...privateVaultsWitnesses,
+        notePath: (ctx, c) => {
+          const path = ctx.ledger.notes.findPathForLeaf(c)!;
+          // Change one sibling: the leaf is correct, but the root is not.
+          const [first, ...rest] = path.path;
+          return [ctx.privateState, { ...path, path: [{ ...first!, sibling: { field: first!.sibling.field + 1n } }, ...rest] }];
+        },
+      });
+      await createVault(sim);
+      await expectRejects(() => claimAt(sim, START + 250n), 'Unknown note');
+    });
+
+    it('holds many vaults from one depositor, to the same and to different payees', async () => {
+      const sim = await deploy();
+      const payee2 = party();
+      const notes = [
+        newNote(1000n),
+        newNote(2000n),
+        { ...newNote(3000n), payee: payee2 },
+        { ...newNote(4000n), payee: payee2 },
+      ];
+      for (const n of notes) await sim.at(T0).call('createVault', n);
+
+      // Claim each vault at 25 %, in a different sequence from the creates.
+      const paid: Record<string, bigint> = {};
+      for (const i of [2, 0, 3, 1]) {
+        sim.privateState = createPrivateVaultsPrivateState(notes[i]!, BigInt(i));
+        const out = await sim.at(START + 250n).call('claim', START + 250n);
+        for (const [k, v] of Object.entries(shieldedPaidByRecipient(out.zswap))) paid[k] = (paid[k] ?? 0n) + v;
+      }
+      expect(paid).toEqual({ [payeeHex]: 250n + 500n, [hex(payee2.coinKey.bytes)]: 750n + 1000n });
+
+      // Cancel one of them: the others are not changed.
+      sim.privateState = createPrivateVaultsPrivateState(notes[1]!, 1n);
+      await expectRejects(() => sim.at(START + 300n).call('cancel', START + 300n), 'The note is already spent');
+      const l = sim.ledger();
+      expect(l.notes.firstFree()).toBe(8n);
+      expect(l.nullifiers.size()).toBe(4n);
+      for (const n of notes) expect(isSpent(l, n)).toBe(true);
+    });
+
+    it('gives a nullifier that is different from the commitment, rho and salt', async () => {
+      const note = newNote();
+      const c = noteCommitment(note);
+      const nf = noteNullifier(note.rho, note.salt);
+      expect(nf).not.toEqual(c);
+      expect(nf).not.toEqual(note.rho);
+      expect(nf).not.toEqual(note.salt);
+      expect(c).not.toEqual(note.rho);
+      expect(c).not.toEqual(note.salt);
+      // The next note has a new salt, so it has a different nullifier.
+      expect(noteNullifier(note.rho, nextSalt(note.rho, note.salt))).not.toEqual(nf);
+      // The nullifier is not a hash in the commitment domain of the same values.
+      expect(noteNullifier(note.salt, note.rho)).not.toEqual(nf);
+    });
+  });
+
   describe('public state', () => {
-    it('has the commitment, and not the coin or any note field', async () => {
+    it('has the nullifier, and not the commitment, the coin or any note field', async () => {
       const sim = await deploy();
       const { ledger: l1 } = await createVault(sim);
       const note = sim.privateState.note!;
       const { ledger: l2, result: next } = await claimAt(sim, START + 250n);
 
-      // Control: the commitment is public on purpose.
-      expect(findInPublicState(l1, noteCommitment(note))).not.toBeNull();
-      expect(findInPublicState(l2, noteCommitment(next))).not.toBeNull();
+      // Control: the nullifier of the spent note is public on purpose.
+      expect(findInPublicState(l2, noteNullifier(note.rho, note.salt))).not.toBeNull();
+      // The tree does not show its leaves: the commitments are not in the
+      // decoded public state either.
+      expect(findInPublicState(l1, noteCommitment(note))).toBeNull();
+      expect(findInPublicState(l2, noteCommitment(next))).toBeNull();
 
       for (const l of [l1, l2]) {
         assertNotInPublicState(l, {

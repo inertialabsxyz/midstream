@@ -100,17 +100,17 @@
   dependencies:
     debug "^4.1.1"
 
-"@midnight-ntwrk/compact-js@3.0.0":
-  version "3.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/compact-js/-/compact-js-3.0.0.tgz#385647b7d3d83633d76aed6ba982fd9db0f13587"
-  integrity sha512-W7uZjICxfVDQJeeNpLYEIey93yuujFlK2377Eo7VrNLTUKp/CVpV8cs1ytyICHhkC8LYtFZMYVZ0ddCS9pXYPQ==
+"@midnight-ntwrk/compact-js@3.0.2":
+  version "3.0.2"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/compact-js/-/compact-js-3.0.2.tgz#fe9e60e5a5cfa29b37882fe047e1fd3ba041527d"
+  integrity sha512-QBngS83B/pg4qfh+AHMuQB8S7SFBvcTtCTPSvs9PsUngDT/LTv+BrVer9SR9F9k/bNd1IiXdrohdg0KHP4+kZg==
   dependencies:
     "@effect/platform" "^0.97.0"
     "@midnight-ntwrk/compact-runtime" "0.21.0"
     "@midnight-ntwrk/platform-js" "^3.0.0"
     "@midnightntwrk/ledger-v8" "8.1.3"
-    "@midnightntwrk/ledger-v9" "^1.0.0"
-    "@midnightntwrk/onchain-runtime-v4" "4.0.0"
+    "@midnightntwrk/ledger-v9" "^1.0.2"
+    "@midnightntwrk/onchain-runtime-v4" "^4.0.2"
     "@noble/hashes" "^2.4.0"
     compact-runtime-ledger8 "npm:@midnight-ntwrk/compact-runtime@0.16.0"
     effect "^3.22.1"
@@ -127,60 +127,60 @@
     "@types/object-inspect" "^1.8.1"
     object-inspect "^1.12.3"
 
-"@midnight-ntwrk/midnight-js-compact@5.0.0":
-  version "5.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/midnight-js-compact/-/midnight-js-compact-5.0.0.tgz#c87884ab06a56ce2e0e819ab7f2147e8c122dad7"
-  integrity sha512-si0zTKYQ7ONivUFPY2v2vdqdVZGXa9v+2DE3i93qYJ36RNWmQB/lxVgeHft2qVOZA6Ew1Z27zKSO0+M67Ik45Q==
+"@midnight-ntwrk/midnight-js-compact@5.0.1":
+  version "5.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/midnight-js-compact/-/midnight-js-compact-5.0.1.tgz#236e75c76e4546ef5cbcb613d59ca961cd4319b0"
+  integrity sha512-F6NvbhMBvKwUkEDB1PdRC2QdRMbITbVOIy3s2dY55wnBIebZbR6iqAG9oFPOGN90EVgHlDybwk20WErP5ss1lQ==
   dependencies:
-    "@midnight-ntwrk/midnight-js-utils" "5.0.0"
+    "@midnight-ntwrk/midnight-js-utils" "5.0.1"
 
-"@midnight-ntwrk/midnight-js-contracts@5.0.0":
-  version "5.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/midnight-js-contracts/-/midnight-js-contracts-5.0.0.tgz#8d23905b369994a985e81a3e400eeddb2c662b01"
-  integrity sha512-zh4XVEMjzuQ31xSv6PLHCcHZ9UigUfsSYAMvNWJt5lAKdQp8fZBQu93Yy04QIocKChdu/4lw1Hm03kOGHJty4A==
+"@midnight-ntwrk/midnight-js-contracts@5.0.1":
+  version "5.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/midnight-js-contracts/-/midnight-js-contracts-5.0.1.tgz#56088efbb2de5c135e64466690a3e515d3c6fcb9"
+  integrity sha512-CAr0UPoUw4FhksgYpWUfYFDuPqXQYF6eGEtlE7cbjYbLFswNN0oWfPhCfY5BE7deekj5rDUZ6RkbJ0x/FRLZvw==
   dependencies:
-    "@midnight-ntwrk/midnight-js-protocol" "5.0.0"
-    "@midnight-ntwrk/midnight-js-types" "5.0.0"
-    "@midnight-ntwrk/midnight-js-utils" "5.0.0"
+    "@midnight-ntwrk/midnight-js-protocol" "5.0.1"
+    "@midnight-ntwrk/midnight-js-types" "5.0.1"
+    "@midnight-ntwrk/midnight-js-utils" "5.0.1"
     effect "^3.22.1"
 
-"@midnight-ntwrk/midnight-js-http-client-proof-provider@5.0.0":
-  version "5.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/midnight-js-http-client-proof-provider/-/midnight-js-http-client-proof-provider-5.0.0.tgz#51df1b263957da00115e392bb1f7d7703b1641bf"
-  integrity sha512-UKYCKyRlkSq38hxVEh9idUnpRoC7qmCGiEH55NsAOJYOkMn9T+C0cu4DPGPPDXkslXkp/rxf8BC9RG3K3rwd9w==
+"@midnight-ntwrk/midnight-js-http-client-proof-provider@5.0.1":
+  version "5.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/midnight-js-http-client-proof-provider/-/midnight-js-http-client-proof-provider-5.0.1.tgz#7b6c1b09983142879c726cb747b15bfec7aaf55a"
+  integrity sha512-iEfgySP1cMmCPV+7ydXDPNc02NNBUBhTwMm+SAHlG7E+yHCJNsQq8tkrCfNqdOsXLmBS1PnY8SyjhjETJMg0HA==
   dependencies:
-    "@midnight-ntwrk/midnight-js-protocol" "5.0.0"
-    "@midnight-ntwrk/midnight-js-types" "5.0.0"
-    "@midnight-ntwrk/midnight-js-utils" "5.0.0"
+    "@midnight-ntwrk/midnight-js-protocol" "5.0.1"
+    "@midnight-ntwrk/midnight-js-types" "5.0.1"
+    "@midnight-ntwrk/midnight-js-utils" "5.0.1"
     cross-fetch "^4.1.0"
     fetch-retry "^6.0.0"
 
-"@midnight-ntwrk/midnight-js-indexer-public-data-provider@5.0.0":
-  version "5.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/midnight-js-indexer-public-data-provider/-/midnight-js-indexer-public-data-provider-5.0.0.tgz#88416a6626a0517adef9937aabd407da3fe1b016"
-  integrity sha512-I2LHUiv2YCexTjIcZ0yfvcSfXk2wmMYiG08iqsPplmSbCh1N+ffzq8oRHwleCGNIDMLmWDi1yjATK/r8PUAx5A==
+"@midnight-ntwrk/midnight-js-indexer-public-data-provider@5.0.1":
+  version "5.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/midnight-js-indexer-public-data-provider/-/midnight-js-indexer-public-data-provider-5.0.1.tgz#a7567b326de8c1e7d81f902ce3a7abffe5b7b18c"
+  integrity sha512-zWA42o6Zqqunx6IsN2JTDuYYR2Gfd9WVuja5P/M2deudgcl6xXF+lTGLOVs8dYfih59wCARXQESJ9ql+yDkJhA==
   dependencies:
     "@apollo/client" "^4.2.12"
     "@graphql-typed-document-node/core" "^3.2.0"
-    "@midnight-ntwrk/midnight-js-protocol" "5.0.0"
-    "@midnight-ntwrk/midnight-js-types" "5.0.0"
-    "@midnight-ntwrk/midnight-js-utils" "5.0.0"
+    "@midnight-ntwrk/midnight-js-protocol" "5.0.1"
+    "@midnight-ntwrk/midnight-js-types" "5.0.1"
+    "@midnight-ntwrk/midnight-js-utils" "5.0.1"
     buffer "^6.0.3"
     cross-fetch "^4.1.0"
     graphql "^17.0.1"
-    graphql-ws "^6.0.8"
+    graphql-ws "^6.4.1"
     isomorphic-ws "^5.0.0"
     rxjs "^7.8.2"
     ws "^8.20.0"
 
-"@midnight-ntwrk/midnight-js-level-private-state-provider@5.0.0":
-  version "5.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/midnight-js-level-private-state-provider/-/midnight-js-level-private-state-provider-5.0.0.tgz#135bdcdbb5a22e6d9e08e29badc5ec5ed324e3f4"
-  integrity sha512-Oic7SW8pcTV243K8eIBCyHTLN1qjWR0vIiGwue16hMSzvsh7wCmd0ujZC6kuSeXryj5liiSA+1qORM7U/HSSnQ==
+"@midnight-ntwrk/midnight-js-level-private-state-provider@5.0.1":
+  version "5.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/midnight-js-level-private-state-provider/-/midnight-js-level-private-state-provider-5.0.1.tgz#a36d34377a2d224a8f74f6e60c8b2651ce1e8581"
+  integrity sha512-6dA4iYUaBBuRPn6Tw+0LMedHusn+liGsZIJ69ryw+1IDX8zBQt8tsUnHFTZD3yMOSE2YPOS/OAFXbVoF6MeT/Q==
   dependencies:
-    "@midnight-ntwrk/midnight-js-protocol" "5.0.0"
-    "@midnight-ntwrk/midnight-js-types" "5.0.0"
-    "@midnight-ntwrk/midnight-js-utils" "5.0.0"
+    "@midnight-ntwrk/midnight-js-protocol" "5.0.1"
+    "@midnight-ntwrk/midnight-js-types" "5.0.1"
+    "@midnight-ntwrk/midnight-js-utils" "5.0.1"
     "@noble/ciphers" "^2.4.0"
     "@noble/hashes" "^2.4.0"
     abstract-level "^3.1.1"
@@ -188,48 +188,48 @@
     level "^10.0.0"
     superjson "^2.2.6"
 
-"@midnight-ntwrk/midnight-js-node-zk-config-provider@5.0.0":
-  version "5.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/midnight-js-node-zk-config-provider/-/midnight-js-node-zk-config-provider-5.0.0.tgz#c34dd56328ee9dd813089149db9ccaa4ffe4174f"
-  integrity sha512-4A8KSVqIs7K6zN0GP0vaIX501TKqA6N3JftPLajNkyYFnbRQ4IpCTusknxbcOFw0f1EwCL9dnJsxq76rWu1M/w==
+"@midnight-ntwrk/midnight-js-node-zk-config-provider@5.0.1":
+  version "5.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/midnight-js-node-zk-config-provider/-/midnight-js-node-zk-config-provider-5.0.1.tgz#6b9cd97b35b45b10ee9abb0c556d5dc34eb94dd8"
+  integrity sha512-BAgo2Q2yB8oV/dwTk0yhNrpWNvyXRvoWb1cbDBq4L9Hb9517ei18g5o+/7LhwhaqeV1MyT5HBSf2kA6ZpOefWQ==
   dependencies:
-    "@midnight-ntwrk/midnight-js-protocol" "5.0.0"
-    "@midnight-ntwrk/midnight-js-types" "5.0.0"
-    "@midnight-ntwrk/midnight-js-utils" "5.0.0"
+    "@midnight-ntwrk/midnight-js-protocol" "5.0.1"
+    "@midnight-ntwrk/midnight-js-types" "5.0.1"
+    "@midnight-ntwrk/midnight-js-utils" "5.0.1"
 
-"@midnight-ntwrk/midnight-js-protocol@5.0.0":
-  version "5.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/midnight-js-protocol/-/midnight-js-protocol-5.0.0.tgz#6576c01aaff9b889148e336f5aadbf3787f06b55"
-  integrity sha512-Z73hYQ8zfYJlaVaWuPjfRxBvBaRsKzrAtMVmwPTZzstOu/YTzv5FsQdTtNCYUxrGANrcUX1fiftg/qRXj4KVzA==
+"@midnight-ntwrk/midnight-js-protocol@5.0.1":
+  version "5.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/midnight-js-protocol/-/midnight-js-protocol-5.0.1.tgz#6ecef21aee1aed35ae79bfb7dad770ad258e0457"
+  integrity sha512-7G3Vk8TlCj/wMPfAoaGQRSdZmvSJ8uBI2f6TZoDlURX4NK8zfeP1jGDWVsqQPR8F5qSZf20eAVMhV3Kh1jzq9w==
   dependencies:
-    "@midnight-ntwrk/compact-js" "3.0.0"
+    "@midnight-ntwrk/compact-js" "3.0.2"
     "@midnight-ntwrk/compact-runtime" "0.21.0"
     "@midnight-ntwrk/onchain-runtime-v3" "^3.0.0"
     "@midnight-ntwrk/platform-js" "3.0.0"
     "@midnightntwrk/ledger-v8" "8.1.3"
-    "@midnightntwrk/ledger-v9" "1.0.0"
-    "@midnightntwrk/onchain-runtime-v4" "4.0.0"
+    "@midnightntwrk/ledger-v9" "1.0.2"
+    "@midnightntwrk/onchain-runtime-v4" "4.0.2"
     compact-runtime-ledger8 "npm:@midnight-ntwrk/compact-runtime@0.16.0"
     effect "^3.22.1"
 
-"@midnight-ntwrk/midnight-js-types@5.0.0":
-  version "5.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/midnight-js-types/-/midnight-js-types-5.0.0.tgz#b387c01e3941123906a4031a93b4250506baf48a"
-  integrity sha512-RN5y4h5ZXEih2xlsVH1+2/3ThRBfe/qGJUjHuxTY4VyhqjZaJ8i9ycArm66a9sLFb6psdkYCREnsopEdvFibrA==
+"@midnight-ntwrk/midnight-js-types@5.0.1":
+  version "5.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/midnight-js-types/-/midnight-js-types-5.0.1.tgz#4082c79e5af017777de0c242a5fd6c99bf94c046"
+  integrity sha512-w+OPX5GQ9HLO3eQIRL2S0wB8KmidP3w1RQnfSEbl59dQGvf1BCEleswoG0+XrCHkO4uGYPcqZabE5O+1aYVrUw==
   dependencies:
-    "@midnight-ntwrk/midnight-js-protocol" "5.0.0"
+    "@midnight-ntwrk/midnight-js-protocol" "5.0.1"
     effect "^3.22.1"
-    pino "^10.3.1"
+    pino "^10.4.0"
     rxjs "^7.8.2"
 
-"@midnight-ntwrk/midnight-js-utils@5.0.0":
-  version "5.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/midnight-js-utils/-/midnight-js-utils-5.0.0.tgz#6f9f6635afc59c27201eca7cc32ec47f8569bcdf"
-  integrity sha512-/hrcn+9kYH1hed9QspMUmGiisTauJ7aVSzXmHwci2LD9icIfh045mKkFw8zRQCnWq9dYZ1CMj//aaBPyIp3MjA==
+"@midnight-ntwrk/midnight-js-utils@5.0.1":
+  version "5.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/midnight-js-utils/-/midnight-js-utils-5.0.1.tgz#eeccfb0e32b965e39c382a0fa904d9d642175c57"
+  integrity sha512-nXvMmnvlZ9qVgwuvEslFXR5rg39xgW++l5MXw96VaXHZGpVvTh3tNUTxlVcmZzHsJa1hLvv7DQF4MoX80NbXuQ==
   dependencies:
-    "@midnight-ntwrk/midnight-js-protocol" "5.0.0"
-    "@midnight-ntwrk/midnight-js-types" "5.0.0"
-    "@midnightntwrk/wallet-sdk-address-format" "4.0.0"
+    "@midnight-ntwrk/midnight-js-protocol" "5.0.1"
+    "@midnight-ntwrk/midnight-js-types" "5.0.1"
+    "@midnightntwrk/wallet-sdk-address-format" "4.0.1"
     "@noble/hashes" "^2.4.0"
 
 "@midnight-ntwrk/onchain-runtime-v3@^3.0.0":
@@ -246,31 +246,31 @@
     effect "^3.21.0"
     tslib "^2.8.1"
 
-"@midnight-ntwrk/testkit-js@5.0.0":
-  version "5.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/testkit-js/-/testkit-js-5.0.0.tgz#68f019cb7e3ac2df4a289555deaea079a6709b06"
-  integrity sha512-5ys7weIJIL+kJc2SrOV1WzkgRJJ36VT8CZbxKkMuQ2OKJqUxpQkSFnRjgDH9T4Gp5+S07aswot0NRD7piPG04A==
+"@midnight-ntwrk/testkit-js@5.0.1":
+  version "5.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/testkit-js/-/testkit-js-5.0.1.tgz#192ce8d272d4195c8e9dea5e1fc009947f0e3df5"
+  integrity sha512-y3okpyywv6RnqwamHJHZ4TSLwBxzwPD0/DgfM0Q0e/6WFDFOCEgPLntgmerIfThzpfLxWfaw6jgY41kuvMkLZw==
   dependencies:
-    "@midnight-ntwrk/midnight-js-compact" "5.0.0"
-    "@midnight-ntwrk/midnight-js-contracts" "5.0.0"
-    "@midnight-ntwrk/midnight-js-http-client-proof-provider" "5.0.0"
-    "@midnight-ntwrk/midnight-js-indexer-public-data-provider" "5.0.0"
-    "@midnight-ntwrk/midnight-js-level-private-state-provider" "5.0.0"
-    "@midnight-ntwrk/midnight-js-node-zk-config-provider" "5.0.0"
-    "@midnight-ntwrk/midnight-js-protocol" "5.0.0"
-    "@midnight-ntwrk/midnight-js-types" "5.0.0"
-    "@midnight-ntwrk/midnight-js-utils" "5.0.0"
+    "@midnight-ntwrk/midnight-js-compact" "5.0.1"
+    "@midnight-ntwrk/midnight-js-contracts" "5.0.1"
+    "@midnight-ntwrk/midnight-js-http-client-proof-provider" "5.0.1"
+    "@midnight-ntwrk/midnight-js-indexer-public-data-provider" "5.0.1"
+    "@midnight-ntwrk/midnight-js-level-private-state-provider" "5.0.1"
+    "@midnight-ntwrk/midnight-js-node-zk-config-provider" "5.0.1"
+    "@midnight-ntwrk/midnight-js-protocol" "5.0.1"
+    "@midnight-ntwrk/midnight-js-types" "5.0.1"
+    "@midnight-ntwrk/midnight-js-utils" "5.0.1"
     "@midnightntwrk/dapp-connector-api" "4.1.0"
-    "@midnightntwrk/wallet-sdk" "2.0.0"
-    "@midnightntwrk/wallet-sdk-prover-client" "2.0.0"
-    "@midnightntwrk/zkir-v3" "3.2.0"
+    "@midnightntwrk/wallet-sdk" "2.0.1"
+    "@midnightntwrk/wallet-sdk-prover-client" "2.0.1"
+    "@midnightntwrk/zkir-v3" "3.2.1"
     "@scure/bip39" "^2.3.0"
     axios "^1.20.0"
     buffer "^6.0.3"
     cross-fetch "^4.1.0"
     effect "^3.22.1"
-    pino "^10.3.1"
-    pino-pretty "^13.1.3"
+    pino "^10.4.0"
+    pino-pretty "^13.2.0"
     rxjs "^7.8.2"
     testcontainers "^12.2.0"
     ws "^8.20.0"
@@ -282,63 +282,63 @@
   dependencies:
     effect "^3.19.19"
 
-"@midnight-ntwrk/wallet-sdk-address-format@4.0.0":
-  version "4.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-address-format/-/wallet-sdk-address-format-4.0.0.tgz#76f6dfa5001bdf17b5171857b9d42e5c805910a5"
-  integrity sha512-ZeoVu/eNsBqvEwp4fnwB8AoJ93zkwCu2u+t5JQ9wTvGfqYEPSwaM1AzerWQpKC6uxg9NVk7juwyQe9L8az0img==
+"@midnight-ntwrk/wallet-sdk-address-format@4.0.1":
+  version "4.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-address-format/-/wallet-sdk-address-format-4.0.1.tgz#2de71c829af39aa2d370794c5b1cfb2f336bda63"
+  integrity sha512-QwjMoByC/OXWo2lG5JaxQIxRGVyjcFSt7oVN/pd0NGKXSofO0Pyc5ukOoPD3HMVENIPakMocHZwgCA4Lou90DQ==
   dependencies:
-    "@midnightntwrk/ledger-v9" "^1.0.0"
+    "@midnightntwrk/ledger-v9" "1.0.2"
     "@scure/base" "^2.4.0"
     "@subsquid/scale-codec" "^4.0.1"
 
-"@midnight-ntwrk/wallet-sdk-capabilities@4.0.0":
-  version "4.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-capabilities/-/wallet-sdk-capabilities-4.0.0.tgz#564a8ae27c1388d15fef98c3deabb4e6449135fe"
-  integrity sha512-hJ+gF+d+d17lyiWpinfwsWl9RTDY5UF9GWdFMPpG72EDt4B5JSaPBNKeW+7uX8KKkCIFewJfM+Nf1fYA/AnsiQ==
+"@midnight-ntwrk/wallet-sdk-capabilities@4.0.1":
+  version "4.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-capabilities/-/wallet-sdk-capabilities-4.0.1.tgz#cac15e29d170d5f8bdef7b1963fe82404f9fb83a"
+  integrity sha512-yxyaEEERV2bjSHa9Y4odrDeIf3UNIuX74uCkA8+nXPhC9H4kS0Sbi0Sp4Ikzb6vmoLmKqHvJulsFkYUFldSCtw==
   dependencies:
     "@midnight-ntwrk/wallet-sdk-abstractions" "3.0.0"
-    "@midnight-ntwrk/wallet-sdk-indexer-client" "2.0.0"
-    "@midnight-ntwrk/wallet-sdk-node-client" "2.0.0"
-    "@midnight-ntwrk/wallet-sdk-prover-client" "2.0.0"
-    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnight-ntwrk/wallet-sdk-indexer-client" "2.0.1"
+    "@midnight-ntwrk/wallet-sdk-node-client" "2.0.1"
+    "@midnight-ntwrk/wallet-sdk-prover-client" "2.0.1"
+    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.1"
     "@midnightntwrk/ledger-v8" "^8.1.3"
-    "@midnightntwrk/ledger-v9" "^1.0.0"
+    "@midnightntwrk/ledger-v9" "1.0.2"
     "@midnightntwrk/zkir-v2" "^2.2.0"
     effect "^3.19.19"
     rxjs "^7.8.2"
 
-"@midnight-ntwrk/wallet-sdk-dust-wallet@5.0.0":
-  version "5.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-dust-wallet/-/wallet-sdk-dust-wallet-5.0.0.tgz#ee422395ad26c69737e6adb29287668c60583699"
-  integrity sha512-J02iG4z1TQ/TvuGqbDC+Z6+DlnXL/EpOASU9V6dWRiHpAAkfF24xWcLiwzxcYDhMfj7DWaVS0VxM9GccLTsJyA==
+"@midnight-ntwrk/wallet-sdk-dust-wallet@5.1.0":
+  version "5.1.0"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-dust-wallet/-/wallet-sdk-dust-wallet-5.1.0.tgz#abe5f4aa53769f65b8349eecb097b77483baa363"
+  integrity sha512-YQnT049wAlIFgfnkU5DruN94D8MBNLFp3tcz0e6lwLnHjsc0I9S1ji9GB1TM1HW41Xn0hmdJLLN6neWtRyYBVA==
   dependencies:
     "@midnight-ntwrk/wallet-sdk-abstractions" "3.0.0"
-    "@midnight-ntwrk/wallet-sdk-address-format" "4.0.0"
-    "@midnight-ntwrk/wallet-sdk-capabilities" "4.0.0"
-    "@midnight-ntwrk/wallet-sdk-indexer-client" "2.0.0"
-    "@midnight-ntwrk/wallet-sdk-runtime" "2.0.0"
-    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnight-ntwrk/wallet-sdk-address-format" "4.0.1"
+    "@midnight-ntwrk/wallet-sdk-capabilities" "4.0.1"
+    "@midnight-ntwrk/wallet-sdk-indexer-client" "2.0.1"
+    "@midnight-ntwrk/wallet-sdk-runtime" "2.0.1"
+    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.1"
     "@midnightntwrk/ledger-v8" "^8.1.3"
-    "@midnightntwrk/ledger-v9" "^1.0.0"
+    "@midnightntwrk/ledger-v9" "1.0.2"
     effect "^3.19.19"
     rxjs "^7.8.2"
 
-"@midnight-ntwrk/wallet-sdk-facade@5.0.0":
-  version "5.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-facade/-/wallet-sdk-facade-5.0.0.tgz#63e731118be6e75a0209dc453de81209db903567"
-  integrity sha512-d2wf8wTsxX3d24yKRlFd/RaiuPUvxYIVah/ZftZHbm9hjOIezwUT6AGNLqZTucFnkPsvQrM1CH2fmErlhzvbiA==
+"@midnight-ntwrk/wallet-sdk-facade@5.0.1":
+  version "5.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-facade/-/wallet-sdk-facade-5.0.1.tgz#101dc5a80cca599c67b738837e52fdf780ae25b9"
+  integrity sha512-ZCVHc/IF8NlRP4p7NeO4lFlATLF8E1UpdN/J3oJOa0aKVTZDY/UtdwizUofCrgx3t8XLJuIcDslT7X464PZRNw==
   dependencies:
     "@midnight-ntwrk/wallet-sdk-abstractions" "3.0.0"
-    "@midnight-ntwrk/wallet-sdk-address-format" "4.0.0"
-    "@midnight-ntwrk/wallet-sdk-capabilities" "4.0.0"
-    "@midnight-ntwrk/wallet-sdk-dust-wallet" "5.0.0"
+    "@midnight-ntwrk/wallet-sdk-address-format" "4.0.1"
+    "@midnight-ntwrk/wallet-sdk-capabilities" "4.0.1"
+    "@midnight-ntwrk/wallet-sdk-dust-wallet" "5.1.0"
     "@midnight-ntwrk/wallet-sdk-hd" "4.0.0"
-    "@midnight-ntwrk/wallet-sdk-indexer-client" "2.0.0"
-    "@midnight-ntwrk/wallet-sdk-shielded" "4.0.0"
-    "@midnight-ntwrk/wallet-sdk-unshielded-wallet" "4.0.0"
-    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnight-ntwrk/wallet-sdk-indexer-client" "2.0.1"
+    "@midnight-ntwrk/wallet-sdk-shielded" "4.0.1"
+    "@midnight-ntwrk/wallet-sdk-unshielded-wallet" "4.0.1"
+    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.1"
     "@midnightntwrk/ledger-v8" "^8.1.3"
-    "@midnightntwrk/ledger-v9" "^1.0.0"
+    "@midnightntwrk/ledger-v9" "1.0.2"
     effect "^3.19.19"
     rxjs "^7.8.2"
 
@@ -350,26 +350,26 @@
     "@scure/bip32" "^2.0.1"
     "@scure/bip39" "^2.0.1"
 
-"@midnight-ntwrk/wallet-sdk-indexer-client@2.0.0":
-  version "2.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-indexer-client/-/wallet-sdk-indexer-client-2.0.0.tgz#a63eff2994c46b7b54bb54fe16fedd937b50b0b1"
-  integrity sha512-rYfT3sXGPoRF7yS47n2RuluTPEeppXv6P0j3bZVVw9uAjt6dMnqe6sorEInik8TBRb1AtVwF7+BY5zUbWYGivQ==
+"@midnight-ntwrk/wallet-sdk-indexer-client@2.0.1":
+  version "2.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-indexer-client/-/wallet-sdk-indexer-client-2.0.1.tgz#6639de994a344e3b4d40687e0bb6ee44e0b2cb9f"
+  integrity sha512-8nxNxPa/SZQ/qeFnMPLwWviZ4l0V+Jq/cZrCqVodzVTixkvhtszfZ8mCQuPkZNgNpbrepsQ+dZFDwiWd866tLA==
   dependencies:
     "@graphql-typed-document-node/core" "^3.2.0"
-    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.1"
     effect "^3.19.19"
     fflate "^0.8.2"
     graphql "^17.0.0"
     graphql-http "^1.22.4"
     graphql-ws "^6.0.7"
 
-"@midnight-ntwrk/wallet-sdk-node-client@2.0.0":
-  version "2.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-node-client/-/wallet-sdk-node-client-2.0.0.tgz#fd691eecddbeb7ea8477a3a1d3f1e76f10443dfb"
-  integrity sha512-xiYr+Kn3Y/FLh3SXT7NudpF0LRf/8SKLHeoS87o9rVWbenKTTpzWKjzb3TuHl/VU4ZFX0l9pP+/kTcHLV/Aa7w==
+"@midnight-ntwrk/wallet-sdk-node-client@2.0.1":
+  version "2.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-node-client/-/wallet-sdk-node-client-2.0.1.tgz#c53b5adcc754520adad24267a55134d24cf9b6fd"
+  integrity sha512-1ZhIzZCZ1mKlOEUYb0oNTx/0NVI0NQSHT7eeZ5Owd6TL1yrC0fLrlAaMrokkCfpFMASEA0miWgKENaPfn0pniA==
   dependencies:
     "@midnight-ntwrk/wallet-sdk-abstractions" "3.0.0"
-    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.1"
     "@polkadot/api" "^16.5.4"
     "@polkadot/types" "^16.5.4"
     "@polkadot/util" "^14.0.1"
@@ -377,89 +377,90 @@
     bn.js "^5.2.3"
     effect "^3.19.19"
 
-"@midnight-ntwrk/wallet-sdk-prover-client@2.0.0":
-  version "2.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-prover-client/-/wallet-sdk-prover-client-2.0.0.tgz#40f0a7b823260cc96ad8e704e2c44f6ace00b210"
-  integrity sha512-k/LVHhyr5rrdRRGYC7JpyNQrv4ReXarnXPkiKqB6sioXM3kb12OoEqf85dH33/kbX6Gn1RVmoz+tw0KBv/AUCA==
+"@midnight-ntwrk/wallet-sdk-prover-client@2.0.1":
+  version "2.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-prover-client/-/wallet-sdk-prover-client-2.0.1.tgz#11dc6497ebdb996edc61b8259878686abae5922b"
+  integrity sha512-NJrORZvTzdC/BJ6jrzEmhV+a/A2nkKUjzdrM6uIymip3d/J6d7VX7ozZOGh7wbnlnFDyHM3DKT6ZH4Z7+j9Kgw==
   dependencies:
     "@effect/platform" "^0.97.0"
-    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.1"
     "@midnightntwrk/ledger-v8" "^8.1.3"
-    "@midnightntwrk/ledger-v9" "^1.0.0"
+    "@midnightntwrk/ledger-v9" "1.0.2"
     "@midnightntwrk/zkir-v2" "^2.2.0"
+    "@midnightntwrk/zkir-v3" "^3.2.1"
     effect "^3.19.19"
     web-worker "^1.5.0"
 
-"@midnight-ntwrk/wallet-sdk-runtime@2.0.0":
-  version "2.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-runtime/-/wallet-sdk-runtime-2.0.0.tgz#74d8c653f65e8bf62a0fdffadaca578fb63df586"
-  integrity sha512-COgA1dT1zpKk+SIjHptmV94DYnflr7ycGFIstcV830rHRKQhmPiPZMWfFHIAxzs7W/tWPlFFQMLZWFNBgiNlkw==
+"@midnight-ntwrk/wallet-sdk-runtime@2.0.1":
+  version "2.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-runtime/-/wallet-sdk-runtime-2.0.1.tgz#eada1a2200ce643f78c39363376858f1b8558bb9"
+  integrity sha512-HjadtZELtgC+s2/JYIQfUt34b5efn/vWNk4ML7nKdNevdVlx5caIMHo7iFUOSbhJsO5zQddwlXeR+YRdCj1TTw==
   dependencies:
     "@midnight-ntwrk/wallet-sdk-abstractions" "3.0.0"
-    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.1"
     effect "^3.19.19"
     rxjs "^7.8.2"
 
-"@midnight-ntwrk/wallet-sdk-shielded@4.0.0":
-  version "4.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-shielded/-/wallet-sdk-shielded-4.0.0.tgz#8341360ad9440b06607d6a290323a9c9615a20d9"
-  integrity sha512-wjLIozD2ujhQn0OZdQd0IgU0xBON99LQLGo33RdD5N7uLRBEGsxQ+cY0FSB41SO8CkpmOY7VhrwhLLrx78UUww==
+"@midnight-ntwrk/wallet-sdk-shielded@4.0.1":
+  version "4.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-shielded/-/wallet-sdk-shielded-4.0.1.tgz#09f514c93d62058ce2cb408cf78f7976eae5fd51"
+  integrity sha512-UO4UI6hGHoZLSH8jExgI67WRCtfWQT9550RTds/gn8dliA0i2MGZEWB09LsYgCMJhcDyyR0yB3Spcr+Jp5Xh3Q==
   dependencies:
     "@midnight-ntwrk/wallet-sdk-abstractions" "3.0.0"
-    "@midnight-ntwrk/wallet-sdk-address-format" "4.0.0"
-    "@midnight-ntwrk/wallet-sdk-capabilities" "4.0.0"
-    "@midnight-ntwrk/wallet-sdk-indexer-client" "2.0.0"
-    "@midnight-ntwrk/wallet-sdk-runtime" "2.0.0"
-    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnight-ntwrk/wallet-sdk-address-format" "4.0.1"
+    "@midnight-ntwrk/wallet-sdk-capabilities" "4.0.1"
+    "@midnight-ntwrk/wallet-sdk-indexer-client" "2.0.1"
+    "@midnight-ntwrk/wallet-sdk-runtime" "2.0.1"
+    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.1"
     "@midnightntwrk/ledger-v8" "^8.1.3"
-    "@midnightntwrk/ledger-v9" "^1.0.0"
+    "@midnightntwrk/ledger-v9" "1.0.2"
     effect "^3.19.19"
     rxjs "^7.8.2"
 
-"@midnight-ntwrk/wallet-sdk-unshielded-wallet@4.0.0":
-  version "4.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-unshielded-wallet/-/wallet-sdk-unshielded-wallet-4.0.0.tgz#87cfb3dd0df2880c11478359b3a9ed179b4fd8d1"
-  integrity sha512-Vh2CEOrZuP2cR/GAXpPc8YFpij9gRs5meJswfO+TY/C1NbUadPaDBneFZD1z5Ry8P1pxmGGzM6r6OSamALwQiQ==
+"@midnight-ntwrk/wallet-sdk-unshielded-wallet@4.0.1":
+  version "4.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-unshielded-wallet/-/wallet-sdk-unshielded-wallet-4.0.1.tgz#75c0fa72117e939fb61193720916ceab105fa9f5"
+  integrity sha512-7qq0ewSsTFblkpBhc7so5EJ8wLGtgLKzXs3SSJIra2+cdIxLJpvqYvGP0OxgMBAmfxdBvv108nbdzq+IhW5NCQ==
   dependencies:
     "@midnight-ntwrk/wallet-sdk-abstractions" "3.0.0"
-    "@midnight-ntwrk/wallet-sdk-address-format" "4.0.0"
-    "@midnight-ntwrk/wallet-sdk-capabilities" "4.0.0"
-    "@midnight-ntwrk/wallet-sdk-indexer-client" "2.0.0"
-    "@midnight-ntwrk/wallet-sdk-runtime" "2.0.0"
-    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnight-ntwrk/wallet-sdk-address-format" "4.0.1"
+    "@midnight-ntwrk/wallet-sdk-capabilities" "4.0.1"
+    "@midnight-ntwrk/wallet-sdk-indexer-client" "2.0.1"
+    "@midnight-ntwrk/wallet-sdk-runtime" "2.0.1"
+    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.1"
     "@midnightntwrk/ledger-v8" "^8.1.3"
-    "@midnightntwrk/ledger-v9" "^1.0.0"
+    "@midnightntwrk/ledger-v9" "1.0.2"
     effect "^3.19.19"
     rxjs "^7.8.2"
 
-"@midnight-ntwrk/wallet-sdk-utilities@1.3.0":
-  version "1.3.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-utilities/-/wallet-sdk-utilities-1.3.0.tgz#aa8de2bb49fd26e99fd3ea8d738b781c963f03e5"
-  integrity sha512-xrTKy2XkCMoVU+p9DQNtGxR8767smRU7zfeepd4zz46ORAeYHiCCgpXZOckt4TIEECMpEiqjWkjS5P9V6Bgc2w==
+"@midnight-ntwrk/wallet-sdk-utilities@1.3.1":
+  version "1.3.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk-utilities/-/wallet-sdk-utilities-1.3.1.tgz#d16c7c36503e841bd993b16d2f5898485ba34691"
+  integrity sha512-2qpgzzNt/1CHLzbf+I25/o5TJAxvmxyIn7K3Un2yxHOt23EJtsKoVRTAWeIe2IQIi2eivrXSM2rrGG8HPufqQg==
   dependencies:
     effect "^3.19.19"
     rxjs "^7.8.2"
 
-"@midnight-ntwrk/wallet-sdk@2.0.0":
-  version "2.0.0"
-  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk/-/wallet-sdk-2.0.0.tgz#805b76a5a247077d8a5cbf89a17b0e6e58898a8c"
-  integrity sha512-JF01GwbO4+Gv8E9+koXgRZxf7+U/crRmi/T3+8M/tVcmjV/DV0vzMkOuLteHh3nnHC4CtxypTy02E1s32AL39A==
+"@midnight-ntwrk/wallet-sdk@2.0.1":
+  version "2.0.1"
+  resolved "https://registry.yarnpkg.com/@midnight-ntwrk/wallet-sdk/-/wallet-sdk-2.0.1.tgz#c8dd3e7a394c049960504f9f58de3dc4bbe81166"
+  integrity sha512-NDQCffuazPWyZS5qRiwfzfP9Y2fz7kKQUQyJxLZzRKaoUgSTNUZzRA1+VfQeJNU2VBCJUBFlzm6FlrZtoBT7QA==
   dependencies:
     "@midnight-ntwrk/wallet-sdk-abstractions" "3.0.0"
-    "@midnight-ntwrk/wallet-sdk-address-format" "4.0.0"
-    "@midnight-ntwrk/wallet-sdk-capabilities" "4.0.0"
-    "@midnight-ntwrk/wallet-sdk-dust-wallet" "5.0.0"
-    "@midnight-ntwrk/wallet-sdk-facade" "5.0.0"
+    "@midnight-ntwrk/wallet-sdk-address-format" "4.0.1"
+    "@midnight-ntwrk/wallet-sdk-capabilities" "4.0.1"
+    "@midnight-ntwrk/wallet-sdk-dust-wallet" "5.1.0"
+    "@midnight-ntwrk/wallet-sdk-facade" "5.0.1"
     "@midnight-ntwrk/wallet-sdk-hd" "4.0.0"
-    "@midnight-ntwrk/wallet-sdk-indexer-client" "2.0.0"
-    "@midnight-ntwrk/wallet-sdk-node-client" "2.0.0"
-    "@midnight-ntwrk/wallet-sdk-prover-client" "2.0.0"
-    "@midnight-ntwrk/wallet-sdk-runtime" "2.0.0"
-    "@midnight-ntwrk/wallet-sdk-shielded" "4.0.0"
-    "@midnight-ntwrk/wallet-sdk-unshielded-wallet" "4.0.0"
-    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnight-ntwrk/wallet-sdk-indexer-client" "2.0.1"
+    "@midnight-ntwrk/wallet-sdk-node-client" "2.0.1"
+    "@midnight-ntwrk/wallet-sdk-prover-client" "2.0.1"
+    "@midnight-ntwrk/wallet-sdk-runtime" "2.0.1"
+    "@midnight-ntwrk/wallet-sdk-shielded" "4.0.1"
+    "@midnight-ntwrk/wallet-sdk-unshielded-wallet" "4.0.1"
+    "@midnight-ntwrk/wallet-sdk-utilities" "1.3.1"
     "@midnightntwrk/ledger-v8" "^8.1.3"
-    "@midnightntwrk/ledger-v9" "^1.0.0"
+    "@midnightntwrk/ledger-v9" "1.0.2"
 
 "@midnightntwrk/dapp-connector-api@4.1.0":
   version "4.1.0"
@@ -471,12 +472,17 @@
   resolved "https://registry.yarnpkg.com/@midnightntwrk/ledger-v8/-/ledger-v8-8.1.3.tgz#ba769a7eb1e8bc7a8e7ac84d47f39b6161e1c75f"
   integrity sha512-IJL8WtiXSe9484qTwsC46piTQxMOk7ybCQwYSeCfLKGujsXCJu3Xw/n8npglZN6Jt9NOVQbScn6V+xb4SvGNmQ==
 
-"@midnightntwrk/ledger-v9@1.0.0", "@midnightntwrk/ledger-v9@^1.0.0":
-  version "1.0.0"
-  resolved "https://registry.yarnpkg.com/@midnightntwrk/ledger-v9/-/ledger-v9-1.0.0.tgz#d652696ed2a9ed47fbd2d397c5a68fa468aa235f"
-  integrity sha512-0o45+ypO1Yo2PRcP6fqp9YgqTwceNEyl+o9X81VIVWVjZNOIbK0z7ztVKxrECiPQq/WgpQWrrVu66GfLvjZZww==
+"@midnightntwrk/ledger-v9@1.0.2", "@midnightntwrk/ledger-v9@^1.0.2":
+  version "1.0.2"
+  resolved "https://registry.yarnpkg.com/@midnightntwrk/ledger-v9/-/ledger-v9-1.0.2.tgz#74c23ce0e50e64808596cbeaacafffae86a23cb4"
+  integrity sha512-rj4SBGSwFtNbVTi9GG+V7XV4FB5rm0pFiSAmQFamcubNHRChfSNzhCNbrDlOyoa3XLCrwldtcA9kU0Wd7D8JCg==
 
-"@midnightntwrk/onchain-runtime-v4@4.0.0", "@midnightntwrk/onchain-runtime-v4@^4.0.0-rc.3":
+"@midnightntwrk/onchain-runtime-v4@4.0.2", "@midnightntwrk/onchain-runtime-v4@^4.0.2":
+  version "4.0.2"
+  resolved "https://registry.yarnpkg.com/@midnightntwrk/onchain-runtime-v4/-/onchain-runtime-v4-4.0.2.tgz#6f5774b669b64525a3f734336622ca56061fba01"
+  integrity sha512-Y5IcEZjr3LvQbQSGaiZsaVjGtHSLWS5rF9HsYZnjKDmbPxmW3XzjvHrHOkKxVKLmNohb8NPUrFTx1USwsE7jWw==
+
+"@midnightntwrk/onchain-runtime-v4@^4.0.0-rc.3":
   version "4.0.0"
   resolved "https://registry.yarnpkg.com/@midnightntwrk/onchain-runtime-v4/-/onchain-runtime-v4-4.0.0.tgz#6d34f8a695b4123c30f26dc1230aab1a15f92f59"
   integrity sha512-JpsmaZ2/OSDCkQ8o2321f1n1B0B95acogA/HWSgR6zvRrsRMj+wjh6OebE5LD7JnUj8xVoloZysMjaTTpaQYlQ==
@@ -488,63 +494,63 @@
   dependencies:
     effect "^3.19.19"
 
-"@midnightntwrk/wallet-sdk-address-format@4.0.0":
-  version "4.0.0"
-  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-address-format/-/wallet-sdk-address-format-4.0.0.tgz#ff665ebdb597119adfb2a49168b60011f1ae3c3a"
-  integrity sha512-EwDK+aEocpVk/jHwcjuFxK+0VKRUwqfmXdkTooyeOPfoep9DYYAD3m2fZH+60oy8P+VdLZ0bFeB2e+146l82ug==
+"@midnightntwrk/wallet-sdk-address-format@4.0.1":
+  version "4.0.1"
+  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-address-format/-/wallet-sdk-address-format-4.0.1.tgz#04e6443b21a8a492dd3866bc66312d203a2a4630"
+  integrity sha512-jhMkJwza18oHTJ/2/XjK7pctrTCLHyTT5th5OLgsUbNNidpfDZJbvw7IW+2q4xzaXy67iAZEwSYRnbSa47H2wQ==
   dependencies:
-    "@midnightntwrk/ledger-v9" "^1.0.0"
+    "@midnightntwrk/ledger-v9" "1.0.2"
     "@scure/base" "^2.4.0"
     "@subsquid/scale-codec" "^4.0.1"
 
-"@midnightntwrk/wallet-sdk-capabilities@4.0.0":
-  version "4.0.0"
-  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-capabilities/-/wallet-sdk-capabilities-4.0.0.tgz#0c3c269500386227d5ca26c25cbfa9c5a906c9f3"
-  integrity sha512-7aXFYyELPp7qkRzT9qi1rXd1Je6QYehrBomiJt4k/NlDozKBiV2vM/wQeLsDfyuvgJc/Njcb0jDRnpzAR2GdMg==
+"@midnightntwrk/wallet-sdk-capabilities@4.0.1":
+  version "4.0.1"
+  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-capabilities/-/wallet-sdk-capabilities-4.0.1.tgz#df4ca2cf206e12234a5a6c92d6fbcff199a4cccc"
+  integrity sha512-WNONqph4nLc/DhAbcnduPj/MupQNYCyvm7WY436zn9K8/JM+xs7BAwg9Rr5NiRqZ2NYLfgn9QukMDsxFQwWSAg==
   dependencies:
     "@midnightntwrk/ledger-v8" "^8.1.3"
-    "@midnightntwrk/ledger-v9" "^1.0.0"
+    "@midnightntwrk/ledger-v9" "1.0.2"
     "@midnightntwrk/wallet-sdk-abstractions" "3.0.0"
-    "@midnightntwrk/wallet-sdk-indexer-client" "2.0.0"
-    "@midnightntwrk/wallet-sdk-node-client" "2.0.0"
-    "@midnightntwrk/wallet-sdk-prover-client" "2.0.0"
-    "@midnightntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnightntwrk/wallet-sdk-indexer-client" "2.0.1"
+    "@midnightntwrk/wallet-sdk-node-client" "2.0.1"
+    "@midnightntwrk/wallet-sdk-prover-client" "2.0.1"
+    "@midnightntwrk/wallet-sdk-utilities" "1.3.1"
     "@midnightntwrk/zkir-v2" "^2.2.0"
     effect "^3.19.19"
     rxjs "^7.8.2"
 
-"@midnightntwrk/wallet-sdk-dust-wallet@5.0.0":
-  version "5.0.0"
-  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-dust-wallet/-/wallet-sdk-dust-wallet-5.0.0.tgz#383462e236430b3e8c0a8523867d0c9494211609"
-  integrity sha512-xnvl7xoEtMGXuEgZnUobAWFJH08feD5IcJG13vuX+a9uGmKnIo3SVxT5yMXd5AglLzbI8ZLTMGs2kHYe7gEaDg==
+"@midnightntwrk/wallet-sdk-dust-wallet@5.1.0":
+  version "5.1.0"
+  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-dust-wallet/-/wallet-sdk-dust-wallet-5.1.0.tgz#e8654e6b7e69f8448b01bc2d81c82a078fb31d5f"
+  integrity sha512-vw/BNbn+Vg3GzDfbRhOyYX3tYGLMmUmOfU5lI+dFAo96GhCoVXyscbpauvDvaXSNVxsqnDxb5Mo/U4RTCbsujQ==
   dependencies:
     "@midnightntwrk/ledger-v8" "^8.1.3"
-    "@midnightntwrk/ledger-v9" "^1.0.0"
+    "@midnightntwrk/ledger-v9" "1.0.2"
     "@midnightntwrk/wallet-sdk-abstractions" "3.0.0"
-    "@midnightntwrk/wallet-sdk-address-format" "4.0.0"
-    "@midnightntwrk/wallet-sdk-capabilities" "4.0.0"
-    "@midnightntwrk/wallet-sdk-indexer-client" "2.0.0"
-    "@midnightntwrk/wallet-sdk-runtime" "2.0.0"
-    "@midnightntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnightntwrk/wallet-sdk-address-format" "4.0.1"
+    "@midnightntwrk/wallet-sdk-capabilities" "4.0.1"
+    "@midnightntwrk/wallet-sdk-indexer-client" "2.0.1"
+    "@midnightntwrk/wallet-sdk-runtime" "2.0.1"
+    "@midnightntwrk/wallet-sdk-utilities" "1.3.1"
     effect "^3.19.19"
     rxjs "^7.8.2"
 
-"@midnightntwrk/wallet-sdk-facade@5.0.0":
-  version "5.0.0"
-  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-facade/-/wallet-sdk-facade-5.0.0.tgz#2565795e60ae5ccf3a6891ae0c96f94ea6878f9e"
-  integrity sha512-hlqF3/sCHClCSRE2tp6MplQOrk2GGdthDI/7HnsZDhEB5RUJyDLdr84/8DC6bX6BdWOM8Ujx8BJRaon7rZeKNg==
+"@midnightntwrk/wallet-sdk-facade@5.0.1":
+  version "5.0.1"
+  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-facade/-/wallet-sdk-facade-5.0.1.tgz#909fd34b4295b6963c97a58b1a88ebc5d60fa1be"
+  integrity sha512-k1dxQM5ihIAjE2IaQGxUXa6PvNiz3FnpXj/S0iTwfEqcht8jNRObSjqbKvCG0r9ek9yTVeJIPYtNHKqwLtS+dQ==
   dependencies:
     "@midnightntwrk/ledger-v8" "^8.1.3"
-    "@midnightntwrk/ledger-v9" "^1.0.0"
+    "@midnightntwrk/ledger-v9" "1.0.2"
     "@midnightntwrk/wallet-sdk-abstractions" "3.0.0"
-    "@midnightntwrk/wallet-sdk-address-format" "4.0.0"
-    "@midnightntwrk/wallet-sdk-capabilities" "4.0.0"
-    "@midnightntwrk/wallet-sdk-dust-wallet" "5.0.0"
+    "@midnightntwrk/wallet-sdk-address-format" "4.0.1"
+    "@midnightntwrk/wallet-sdk-capabilities" "4.0.1"
+    "@midnightntwrk/wallet-sdk-dust-wallet" "5.1.0"
     "@midnightntwrk/wallet-sdk-hd" "4.0.0"
-    "@midnightntwrk/wallet-sdk-indexer-client" "2.0.0"
-    "@midnightntwrk/wallet-sdk-shielded" "4.0.0"
-    "@midnightntwrk/wallet-sdk-unshielded-wallet" "4.0.0"
-    "@midnightntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnightntwrk/wallet-sdk-indexer-client" "2.0.1"
+    "@midnightntwrk/wallet-sdk-shielded" "4.0.1"
+    "@midnightntwrk/wallet-sdk-unshielded-wallet" "4.0.1"
+    "@midnightntwrk/wallet-sdk-utilities" "1.3.1"
     effect "^3.19.19"
     rxjs "^7.8.2"
 
@@ -556,26 +562,26 @@
     "@scure/bip32" "^2.0.1"
     "@scure/bip39" "^2.0.1"
 
-"@midnightntwrk/wallet-sdk-indexer-client@2.0.0":
-  version "2.0.0"
-  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-indexer-client/-/wallet-sdk-indexer-client-2.0.0.tgz#36b97b2d3fa406fdd97fbfddab677dd380c06197"
-  integrity sha512-mAWXvsYQTQ+rStI8ipmxlsNpASADypG+cW2isBPrzSlL3uI6xIbVTYTfkIlyFIvX3ZdZXuhD9aYvSAdOCcLqxQ==
+"@midnightntwrk/wallet-sdk-indexer-client@2.0.1":
+  version "2.0.1"
+  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-indexer-client/-/wallet-sdk-indexer-client-2.0.1.tgz#7b919b015dd164651d219e540f7f21cf26fc768b"
+  integrity sha512-EqW2XPcgdVdEE8NiTNhN5+6I6BGBLZSvccFPqkXKjV/9Z/srINXvwGGjY+iE+7Uj5+HHmUKEmlyL5b1wn1rEGQ==
   dependencies:
     "@graphql-typed-document-node/core" "^3.2.0"
-    "@midnightntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnightntwrk/wallet-sdk-utilities" "1.3.1"
     effect "^3.19.19"
     fflate "^0.8.2"
     graphql "^17.0.0"
     graphql-http "^1.22.4"
     graphql-ws "^6.0.7"
 
-"@midnightntwrk/wallet-sdk-node-client@2.0.0":
-  version "2.0.0"
-  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-node-client/-/wallet-sdk-node-client-2.0.0.tgz#70cc987fa88c5b4e98087172246ab40b66ca8795"
-  integrity sha512-ODXCJpWY+RATM2B7Lh9w3gSdpYaVJnkv1Sn7YDjRoB7sdBx9rmxWQrzBHskQiUmI4RVw+1LdyifyyVfTVAwggg==
+"@midnightntwrk/wallet-sdk-node-client@2.0.1":
+  version "2.0.1"
+  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-node-client/-/wallet-sdk-node-client-2.0.1.tgz#17a1f0577e53e69a6bcf2f6f1867bcd1afce0625"
+  integrity sha512-7+HfXRZMClncOPDPY1OHs799sVOTZTJ1FSYwWmXUb58y5WPgi79G0EKR4A/lVapGeF97/NApHPrZ7oydSI3ZFw==
   dependencies:
     "@midnightntwrk/wallet-sdk-abstractions" "3.0.0"
-    "@midnightntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnightntwrk/wallet-sdk-utilities" "1.3.1"
     "@polkadot/api" "^16.5.4"
     "@polkadot/types" "^16.5.4"
     "@polkadot/util" "^14.0.1"
@@ -583,99 +589,100 @@
     bn.js "^5.2.3"
     effect "^3.19.19"
 
-"@midnightntwrk/wallet-sdk-prover-client@2.0.0":
-  version "2.0.0"
-  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-prover-client/-/wallet-sdk-prover-client-2.0.0.tgz#35edf24aee586260cb1e7ee7b970c81724e024de"
-  integrity sha512-DH385a71CQzRxBf7jO8HsnhLuAJTJQ/rZTwvskzN+jKo8aW/npPAJ5gDF19pvCB9SZo5Y0PgKbn54EiNzttgkw==
+"@midnightntwrk/wallet-sdk-prover-client@2.0.1":
+  version "2.0.1"
+  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-prover-client/-/wallet-sdk-prover-client-2.0.1.tgz#8a3f066eb9eaaf7496a19cb6f6c40e8f24e9e5b4"
+  integrity sha512-ZRXZIIKH7UpXJIdV/T2mri5u/b6ZMXKCBgdJGhLEcr0Gy00BE7gyM0gnI+85XA3BMx90QVHGH9gLG5pnpAb5mA==
   dependencies:
     "@effect/platform" "^0.97.0"
     "@midnightntwrk/ledger-v8" "^8.1.3"
-    "@midnightntwrk/ledger-v9" "^1.0.0"
-    "@midnightntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnightntwrk/ledger-v9" "1.0.2"
+    "@midnightntwrk/wallet-sdk-utilities" "1.3.1"
     "@midnightntwrk/zkir-v2" "^2.2.0"
+    "@midnightntwrk/zkir-v3" "^3.2.1"
     effect "^3.19.19"
     web-worker "^1.5.0"
 
-"@midnightntwrk/wallet-sdk-runtime@2.0.0":
-  version "2.0.0"
-  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-runtime/-/wallet-sdk-runtime-2.0.0.tgz#0909cfa16028373f2051a67fcddf39c9f00dd1e1"
-  integrity sha512-Dlms8QG3ABSX/4pbUgJs5VyDqgHLwSoPdZd+Rcdpx9/DAOlPThllet5/x+vkmlyF11TpyJPm8FWx4y8UUi+NCA==
+"@midnightntwrk/wallet-sdk-runtime@2.0.1":
+  version "2.0.1"
+  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-runtime/-/wallet-sdk-runtime-2.0.1.tgz#08f3985280ec76baeb9b08b13f10f234f4575853"
+  integrity sha512-AFvJPfQ2ttB+Cq4a1Rnr3wKgMyfgWOJd4WX1ChYsB3o/BgJWVVtw9XuUr37DNt3azJQ+JPHYfUiEEx75vy/m6A==
   dependencies:
     "@midnightntwrk/wallet-sdk-abstractions" "3.0.0"
-    "@midnightntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnightntwrk/wallet-sdk-utilities" "1.3.1"
     effect "^3.19.19"
     rxjs "^7.8.2"
 
-"@midnightntwrk/wallet-sdk-shielded@4.0.0":
-  version "4.0.0"
-  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-shielded/-/wallet-sdk-shielded-4.0.0.tgz#6d38db57d47aba0f7adb9acdab6213c0bf872684"
-  integrity sha512-E95ju0VvMBl8El2HfCW76bOU4qnQSiNeaTx80bRPUFUiQG9ofsuz90EZanlqCYwYfrq5jSFaCvazGMlD+h+Q6w==
+"@midnightntwrk/wallet-sdk-shielded@4.0.1":
+  version "4.0.1"
+  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-shielded/-/wallet-sdk-shielded-4.0.1.tgz#0e6ea5f38a0d7ffdfa1c65269fc527508e24b639"
+  integrity sha512-HuSYKP0i+7yPnMkMkpGpKdzCKou0ypUpJFJ6KzCX8dX+jplCl0d+ncaD9GPagzTskw5CFNnIgKM9lKaMQ3ncjA==
   dependencies:
     "@midnightntwrk/ledger-v8" "^8.1.3"
-    "@midnightntwrk/ledger-v9" "^1.0.0"
+    "@midnightntwrk/ledger-v9" "1.0.2"
     "@midnightntwrk/wallet-sdk-abstractions" "3.0.0"
-    "@midnightntwrk/wallet-sdk-address-format" "4.0.0"
-    "@midnightntwrk/wallet-sdk-capabilities" "4.0.0"
-    "@midnightntwrk/wallet-sdk-indexer-client" "2.0.0"
-    "@midnightntwrk/wallet-sdk-runtime" "2.0.0"
-    "@midnightntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnightntwrk/wallet-sdk-address-format" "4.0.1"
+    "@midnightntwrk/wallet-sdk-capabilities" "4.0.1"
+    "@midnightntwrk/wallet-sdk-indexer-client" "2.0.1"
+    "@midnightntwrk/wallet-sdk-runtime" "2.0.1"
+    "@midnightntwrk/wallet-sdk-utilities" "1.3.1"
     effect "^3.19.19"
     rxjs "^7.8.2"
 
-"@midnightntwrk/wallet-sdk-unshielded-wallet@4.0.0":
-  version "4.0.0"
-  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-unshielded-wallet/-/wallet-sdk-unshielded-wallet-4.0.0.tgz#f63634058007c797c13dc97ea58852d3815e77e6"
-  integrity sha512-JLvfcgIw7jPqXs6qZx36SfQyieSIA3XD849dxFJGMTQWtn2W6EMrbP7HxXuLLxH4WtG8nkymB4k9KCKcdyrUWw==
+"@midnightntwrk/wallet-sdk-unshielded-wallet@4.0.1":
+  version "4.0.1"
+  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-unshielded-wallet/-/wallet-sdk-unshielded-wallet-4.0.1.tgz#3a61d04ed2ff6a7db0374b4298242bd74a2c3673"
+  integrity sha512-cOk0S1xh+nToXabY5fwQthQDhT47Mdm7bLACmF/tcdPvNbqF6QEc43sMNfGpemjJULcJy76VslMwJdrD2YSGoQ==
   dependencies:
     "@midnightntwrk/ledger-v8" "^8.1.3"
-    "@midnightntwrk/ledger-v9" "^1.0.0"
+    "@midnightntwrk/ledger-v9" "1.0.2"
     "@midnightntwrk/wallet-sdk-abstractions" "3.0.0"
-    "@midnightntwrk/wallet-sdk-address-format" "4.0.0"
-    "@midnightntwrk/wallet-sdk-capabilities" "4.0.0"
-    "@midnightntwrk/wallet-sdk-indexer-client" "2.0.0"
-    "@midnightntwrk/wallet-sdk-runtime" "2.0.0"
-    "@midnightntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnightntwrk/wallet-sdk-address-format" "4.0.1"
+    "@midnightntwrk/wallet-sdk-capabilities" "4.0.1"
+    "@midnightntwrk/wallet-sdk-indexer-client" "2.0.1"
+    "@midnightntwrk/wallet-sdk-runtime" "2.0.1"
+    "@midnightntwrk/wallet-sdk-utilities" "1.3.1"
     effect "^3.19.19"
     rxjs "^7.8.2"
 
-"@midnightntwrk/wallet-sdk-utilities@1.3.0":
-  version "1.3.0"
-  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-utilities/-/wallet-sdk-utilities-1.3.0.tgz#f2b50a2f9bbedd2ac144e060ae7e9c38330f9e2c"
-  integrity sha512-Ac5gcaeB0xjljpLV62C3m5eCjnQQmMGh2olfBP6DG5HqNlykaPMYwnQiCd2emJs0tnhY+J8G7/Nl8NErubCKTQ==
+"@midnightntwrk/wallet-sdk-utilities@1.3.1":
+  version "1.3.1"
+  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk-utilities/-/wallet-sdk-utilities-1.3.1.tgz#87d158c4cf9f715f1c76e5357b3a179988c33ba3"
+  integrity sha512-QgHnGlucCLFiYKAKNP1EX3G8yD/6IwwHsYL+QIrH7YBxQkWZmOaLbox7NC9ufAZpXTu/k0yky3NtV6J/kdnUlg==
   dependencies:
     effect "^3.19.19"
     rxjs "^7.8.2"
 
-"@midnightntwrk/wallet-sdk@2.0.0":
-  version "2.0.0"
-  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk/-/wallet-sdk-2.0.0.tgz#29d10c138f66a661ec310e1da351baa09b852c7c"
-  integrity sha512-tk57uXdCHpI6i2w+Yz09EbieoXRSYEwxx9/qB+7WpqrsBnd+c4rZ03IRLOiIS+p6S0ac2R0uX58mwe3m8SXhlQ==
+"@midnightntwrk/wallet-sdk@2.0.1":
+  version "2.0.1"
+  resolved "https://registry.yarnpkg.com/@midnightntwrk/wallet-sdk/-/wallet-sdk-2.0.1.tgz#55dbb0d5711fbffde3e5b457d77487eabff77e50"
+  integrity sha512-Dl/T49VLH1+IQoKQI6+3m/rosnZ2TutEP8E4NwwWsCVNwKdjZM/ag4965tFJBZIjJGN1blDeLsGukjB12n1Row==
   dependencies:
     "@midnightntwrk/ledger-v8" "^8.1.3"
-    "@midnightntwrk/ledger-v9" "^1.0.0"
+    "@midnightntwrk/ledger-v9" "1.0.2"
     "@midnightntwrk/wallet-sdk-abstractions" "3.0.0"
-    "@midnightntwrk/wallet-sdk-address-format" "4.0.0"
-    "@midnightntwrk/wallet-sdk-capabilities" "4.0.0"
-    "@midnightntwrk/wallet-sdk-dust-wallet" "5.0.0"
-    "@midnightntwrk/wallet-sdk-facade" "5.0.0"
+    "@midnightntwrk/wallet-sdk-address-format" "4.0.1"
+    "@midnightntwrk/wallet-sdk-capabilities" "4.0.1"
+    "@midnightntwrk/wallet-sdk-dust-wallet" "5.1.0"
+    "@midnightntwrk/wallet-sdk-facade" "5.0.1"
     "@midnightntwrk/wallet-sdk-hd" "4.0.0"
-    "@midnightntwrk/wallet-sdk-indexer-client" "2.0.0"
-    "@midnightntwrk/wallet-sdk-node-client" "2.0.0"
-    "@midnightntwrk/wallet-sdk-prover-client" "2.0.0"
-    "@midnightntwrk/wallet-sdk-runtime" "2.0.0"
-    "@midnightntwrk/wallet-sdk-shielded" "4.0.0"
-    "@midnightntwrk/wallet-sdk-unshielded-wallet" "4.0.0"
-    "@midnightntwrk/wallet-sdk-utilities" "1.3.0"
+    "@midnightntwrk/wallet-sdk-indexer-client" "2.0.1"
+    "@midnightntwrk/wallet-sdk-node-client" "2.0.1"
+    "@midnightntwrk/wallet-sdk-prover-client" "2.0.1"
+    "@midnightntwrk/wallet-sdk-runtime" "2.0.1"
+    "@midnightntwrk/wallet-sdk-shielded" "4.0.1"
+    "@midnightntwrk/wallet-sdk-unshielded-wallet" "4.0.1"
+    "@midnightntwrk/wallet-sdk-utilities" "1.3.1"
 
 "@midnightntwrk/zkir-v2@^2.2.0":
   version "2.2.0"
   resolved "https://registry.yarnpkg.com/@midnightntwrk/zkir-v2/-/zkir-v2-2.2.0.tgz#9a0130b48957bd1e53fbf5f1f4768f4dd70754a8"
   integrity sha512-bF96JgzZtzf3HLLEeoHwuCjofNUZThAEnQTVZRLJKNHui9dyENwpjUup7/xryZCBR+z1EETYA4G/lSO6eFWEcg==
 
-"@midnightntwrk/zkir-v3@3.2.0":
-  version "3.2.0"
-  resolved "https://registry.yarnpkg.com/@midnightntwrk/zkir-v3/-/zkir-v3-3.2.0.tgz#ba33a1610b96bef8b6becdb85225c06bbb98cd20"
-  integrity sha512-hLHoWQyFGqVGRB6I2yjuQzdG8043engZNsN4KNxPu2K1a1OnvzD+auShv+lZgPRJOP3EExKOYjQ1tjbGlZgz8w==
+"@midnightntwrk/zkir-v3@3.2.1", "@midnightntwrk/zkir-v3@^3.2.1":
+  version "3.2.1"
+  resolved "https://registry.yarnpkg.com/@midnightntwrk/zkir-v3/-/zkir-v3-3.2.1.tgz#d027c02735620f7a574b039bb0956ed690cde2b5"
+  integrity sha512-/u2xxjMG2Fs/j9E8lAPS2YLpDEguQuCmAdB5G/luX6oa9fHeIJjcOUteVRZ8s5sxY3TOHQUTxnVHv54NyiAwWg==
 
 "@msgpackr-extract/msgpackr-extract-darwin-arm64@3.0.4":
   version "3.0.4"
@@ -1673,7 +1680,7 @@ axios@^1.15.0:
   integrity sha512-J8SwNxprqqpbfenehxWYXE7CW+wM1BB4w3+N+g+/Wx40xM4rsLrfPmHHxSWIxJLYDgSY/HqlFPIYb2/S3rxafw==
   dependencies:
     follow-redirects "^1.16.0"
-    form-data "^4.0.6"
+    form-data "^4.0.5"
     https-proxy-agent "^5.0.1"
     proxy-from-env "^2.1.0"
 
@@ -2199,6 +2206,17 @@ foreground-child@^3.1.0:
     cross-spawn "^7.0.6"
     signal-exit "^4.0.1"
 
+form-data@^4.0.5:
+  version "4.0.7"
+  resolved "https://registry.yarnpkg.com/form-data/-/form-data-4.0.7.tgz#c5375d74c3eb02b81f86f6556106d7507073b1f2"
+  integrity sha512-ih1mhUKO67ZUiadFzRnVmvt++G5h/Cvz2+NBUrxB9ll8z89J3sTnvxRWFXPNttCUE0+XYUnWm8zrBx2xJ89J5g==
+  dependencies:
+    asynckit "^0.4.0"
+    combined-stream "^1.0.8"
+    es-set-tostringtag "^2.1.0"
+    hasown "^2.0.4"
+    mime-types "^2.1.35"
+
 form-data@^4.0.6:
   version "4.0.6"
   resolved "https://registry.yarnpkg.com/form-data/-/form-data-4.0.6.tgz#28e864e1b786dbebb68db1f452f9635278665827"
@@ -2305,10 +2323,15 @@ graphql-tag@^2.12.6:
   dependencies:
     tslib "^2.1.0"
 
-graphql-ws@^6.0.7, graphql-ws@^6.0.8:
+graphql-ws@^6.0.7:
   version "6.0.8"
   resolved "https://registry.yarnpkg.com/graphql-ws/-/graphql-ws-6.0.8.tgz#6712bb9da8462937e92343e3146726f89424df68"
   integrity sha512-m3EOaNsUBXwAnkBWbzPfe0Nq8pXUfxsWnolC54sru3FzHvhTZL0Ouf/BoQsaGAXqM+YPerXOJ47BUnmgmoupCw==
+
+graphql-ws@^6.4.1:
+  version "6.5.0"
+  resolved "https://registry.yarnpkg.com/graphql-ws/-/graphql-ws-6.5.0.tgz#073859f51f8ec2b168f029352ad4e57f646b9e55"
+  integrity sha512-VfRzD/1Nq2cw36V/N/ZTDh8htDCiz68fNTqCCEFeC98yox2BoCUePL4LjtXHSh/MwHeKyg9enm5N7V4zfZ4FQg==
 
 graphql@^17.0.0, graphql@^17.0.1:
   version "17.1.0"
@@ -2715,7 +2738,7 @@ obug@^2.1.1:
   resolved "https://registry.yarnpkg.com/obug/-/obug-2.1.3.tgz#c02c60f95abd603409330e767db7f2823193331e"
   integrity sha512-9miFgM2OFba7hB+pRgvtV84pYTBaoTHohvmIgiRt6dRIzbwEOIaNaP+dIlGs2fNFoB0SeISs0Jz5WFVRid6Xyg==
 
-on-exit-leak-free@^2.1.0:
+on-exit-leak-free@^2.1.0, on-exit-leak-free@^2.1.2:
   version "2.1.2"
   resolved "https://registry.yarnpkg.com/on-exit-leak-free/-/on-exit-leak-free-2.1.2.tgz#fed195c9ebddb7d9e4c3842f93f281ac8dadd3b8"
   integrity sha512-0eJJY6hXLGf1udHwfNftBqH+g73EU4B504nZeKpz1sYRKafAghwxEJunB2O7rDZkL4PGfsMVnTXZ2EjibbqcsA==
@@ -2789,7 +2812,7 @@ pino-abstract-transport@^3.0.0:
   dependencies:
     split2 "^4.0.0"
 
-pino-pretty@^13.0.0, pino-pretty@^13.1.3:
+pino-pretty@^13.0.0:
   version "13.1.3"
   resolved "https://registry.yarnpkg.com/pino-pretty/-/pino-pretty-13.1.3.tgz#2274cccda925dd355c104079a5029f6598d0381b"
   integrity sha512-ttXRkkOz6WWC95KeY9+xxWL6AtImwbyMHrL1mSwqwW9u+vLp/WIElvHvCSDg0xO/Dzrggz1zv3rN5ovTRVowKg==
@@ -2808,15 +2831,34 @@ pino-pretty@^13.0.0, pino-pretty@^13.1.3:
     sonic-boom "^4.0.1"
     strip-json-comments "^5.0.2"
 
+pino-pretty@^13.2.0:
+  version "13.2.0"
+  resolved "https://registry.yarnpkg.com/pino-pretty/-/pino-pretty-13.2.0.tgz#3598d57af318518398ba2a8c6903452a8b7575ce"
+  integrity sha512-jjghD1ML+Di/WxjJDz6j6Y4FT7hIXOlb8h27AyJ+ohtAXJXH4PS/xkv7si+RCCIW59HMgZsMKTDgzdr0RhuRrg==
+  dependencies:
+    colorette "^2.0.7"
+    dateformat "^4.6.3"
+    fast-copy "^4.0.0"
+    fast-safe-stringify "^2.1.1"
+    help-me "^5.0.0"
+    joycon "^3.1.1"
+    minimist "^1.2.6"
+    on-exit-leak-free "^2.1.2"
+    pino-abstract-transport "^3.0.0"
+    pump "^3.0.3"
+    secure-json-parse "^4.1.0"
+    sonic-boom "^5.0.0"
+    strip-json-comments "^5.0.3"
+
 pino-std-serializers@^7.0.0:
   version "7.1.0"
   resolved "https://registry.yarnpkg.com/pino-std-serializers/-/pino-std-serializers-7.1.0.tgz#a7b0cd65225f29e92540e7853bd73b07479893fc"
   integrity sha512-BndPH67/JxGExRgiX1dX0w1FvZck5Wa4aal9198SrRhZjH3GxKQUKIBnYJTdj2HDN3UQAS06HlfcSbQj2OHmaw==
 
-pino@^10.3.1:
-  version "10.3.1"
-  resolved "https://registry.yarnpkg.com/pino/-/pino-10.3.1.tgz#6552c8f8d8481844c9e452e7bf0be90bff1939ce"
-  integrity sha512-r34yH/GlQpKZbU1BvFFqOjhISRo1MNx1tWYsYvmj6KIRHSPMT2+yHOEb1SG6NMvRoHRF0a07kCOox/9yakl1vg==
+pino@^10.4.0:
+  version "10.4.0"
+  resolved "https://registry.yarnpkg.com/pino/-/pino-10.4.0.tgz#8371a2633094100be30b6bf73fd69e29749588d5"
+  integrity sha512-bk1ZMTwG/Vymx+zPoa28MhNzucFvXJWp3csrSuxuHPSMeUettaCoQ5Jvg07mtC4JGNpcfTwz41oVCnNgBK9+vA==
   dependencies:
     "@pinojs/redact" "^0.4.0"
     atomic-sleep "^1.0.0"
@@ -2825,7 +2867,7 @@ pino@^10.3.1:
     pino-std-serializers "^7.0.0"
     process-warning "^5.0.0"
     quick-format-unescaped "^4.0.3"
-    real-require "^0.2.0"
+    real-require "^1.0.0"
     safe-stable-stringify "^2.3.1"
     sonic-boom "^4.0.1"
     thread-stream "^4.0.0"
@@ -2915,7 +2957,7 @@ proxy-from-env@^2.1.0:
   resolved "https://registry.yarnpkg.com/proxy-from-env/-/proxy-from-env-2.1.0.tgz#a7487568adad577cfaaa7e88c49cab3ab3081aba"
   integrity sha512-cJ+oHTW1VAEa8cJslgmUZrc+sjRKgAKl3Zyse6+PV38hZe/V6Z14TbCuXcan9F9ghlz4QrFr2c92TNF82UkYHA==
 
-pump@^3.0.0:
+pump@^3.0.0, pump@^3.0.3:
   version "3.0.4"
   resolved "https://registry.yarnpkg.com/pump/-/pump-3.0.4.tgz#1f313430527fa8b905622ebd22fe1444e757ab3c"
   integrity sha512-VS7sjc6KR7e1ukRFhQSY5LM2uBWAUPiOPa/A3mkKmiMwSmRFUITt0xuj+/lesgnCv+dPIEYlkzrcyXgquIHMcA==
@@ -3054,6 +3096,11 @@ secure-json-parse@^4.0.0:
   resolved "https://registry.yarnpkg.com/secure-json-parse/-/secure-json-parse-4.1.0.tgz#4f1ab41c67a13497ea1b9131bb4183a22865477c"
   integrity sha512-l4KnYfEyqYJxDwlNVyRfO2E4NTHfMKAWdUuA8J0yve2Dz/E/PdBepY03RvyJpssIpRFwJoCD55wA+mEDs6ByWA==
 
+secure-json-parse@^4.1.0:
+  version "4.1.1"
+  resolved "https://registry.yarnpkg.com/secure-json-parse/-/secure-json-parse-4.1.1.tgz#065e41f68da3fb4472d01d1b08d290d257070d8f"
+  integrity sha512-lnd81MQEZKjhW/Gd2TQqdd4XP6QYNdDW/EP+I7nTrFHP9y2LmaGPIHk9xsnzcOiEr1c39c/e84xFgGviQKBTRw==
+
 shebang-command@^2.0.0:
   version "2.0.0"
   resolved "https://registry.yarnpkg.com/shebang-command/-/shebang-command-2.0.0.tgz#ccd0af4f8835fbdc265b82461aaf0c36663f34ea"
@@ -3092,6 +3139,13 @@ sonic-boom@^4.0.1:
   version "4.2.1"
   resolved "https://registry.yarnpkg.com/sonic-boom/-/sonic-boom-4.2.1.tgz#28598250df4899c0ac572d7e2f0460690ba6a030"
   integrity sha512-w6AxtubXa2wTXAUsZMMWERrsIRAdrK0Sc+FUytWvYAhBJLyuI4llrMIC1DtlNSdI99EI86KZum2MMq3EAZlF9Q==
+  dependencies:
+    atomic-sleep "^1.0.0"
+
+sonic-boom@^5.0.0:
+  version "5.0.2"
+  resolved "https://registry.yarnpkg.com/sonic-boom/-/sonic-boom-5.0.2.tgz#a2ce0c7c70e71f5ef1d5511f67063b0bbaf41705"
+  integrity sha512-/JEruzo6yhNVhsLblTRchgTQHIt7SsdJP0YyrfWaNKjIOQDfrdZv9gwYraYCAsmKV39/LAdV31FLL5NCDpoL/A==
   dependencies:
     atomic-sleep "^1.0.0"
 
@@ -3214,6 +3268,11 @@ strip-json-comments@^5.0.2:
   version "5.0.3"
   resolved "https://registry.yarnpkg.com/strip-json-comments/-/strip-json-comments-5.0.3.tgz#b7304249dd402ee67fd518ada993ab3593458bcf"
   integrity sha512-1tB5mhVo7U+ETBKNf92xT4hrQa3pm0MZ0PQvuDnWgAAGHDsfp4lPSpiS6psrSiet87wyGPh9ft6wmhOMQ0hDiw==
+
+strip-json-comments@^5.0.3:
+  version "5.1.0"
+  resolved "https://registry.yarnpkg.com/strip-json-comments/-/strip-json-comments-5.1.0.tgz#f66b505ae80936a4654377a05a7e5d44139f7fc0"
+  integrity sha512-ErcwpJBYr8EfX/Br7JauOIGXoRE92w0hVtuS9j92UFgbATxA+WRSIZksSUDzEeItfWB/0QCEprTZT55RSINUHQ==
 
 superjson@^2.2.6:
   version "2.2.6"

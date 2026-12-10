@@ -92,8 +92,9 @@ export function freshCoin(color: TokenColor | string, value: bigint): ShieldedCo
   return encodeShieldedCoinInfo(createShieldedCoinInfo(colorHex(color), value));
 }
 
-/** The guaranteed Zswap outputs of a transaction. */
-type WithOutputs = { guaranteedOffer?: { outputs: readonly { commitment: string }[] } };
+/** The Zswap offers of a transaction. */
+type Offer = { outputs: readonly { commitment: string }[]; transients: readonly { commitment: string }[] };
+type WithOutputs = { guaranteedOffer?: Offer; fallibleOffer?: Map<number, Offer> };
 
 /**
  * The part of a finalized transaction that `contractCoinMtIndex` reads. In
@@ -106,18 +107,38 @@ export interface TxWithOutputs {
   tx: WithOutputs | { deserialize(decoders: { v9: typeof Transaction }): unknown };
 }
 
-const decodedOutputs = (tx: TxWithOutputs['tx']): readonly { commitment: string }[] => {
+/**
+ * The coin commitments of a transaction, in the sequence that the ledger adds
+ * them to the commitment tree: the guaranteed offer first, then the fallible
+ * offers in ascending segment id. In each offer: the outputs, then the
+ * transients (midnight-ledger spec/zswap.md, "Offers";
+ * spec/transaction-format.md, section 4).
+ *
+ * midnight-js puts a coin in a fallible offer when the fallible part of the
+ * call transcript claims it. A heavy transcript (for example, a Merkle tree
+ * insert) gets a fallible part.
+ */
+const treeCommitments = (tx: TxWithOutputs['tx']): string[] => {
   const decoded = ('deserialize' in tx ? tx.deserialize({ v9: Transaction }) : tx) as WithOutputs;
-  return decoded.guaranteedOffer?.outputs ?? [];
+  const offers: Offer[] = [];
+  if (decoded.guaranteedOffer) offers.push(decoded.guaranteedOffer);
+  for (const [, offer] of [...(decoded.fallibleOffer ?? new Map<number, Offer>())].sort(([a], [b]) => a - b)) {
+    offers.push(offer);
+  }
+  return offers.flatMap((o) => [...o.outputs, ...(o.transients ?? [])].map((x) => x.commitment));
 };
 
 /**
  * The Zswap Merkle tree index (`mt_index`) of `coin`, a coin that `tx` made
- * for the contract at `contractAddress`. The outputs of a transaction go into
- * the tree in sequence from its `zswapStartIndex` (from the indexer). Thus the
- * index is that start plus the position of the coin in the outputs. The
- * position is found by commitment, because the change output of the wallet
- * can be first (plan.md fact 16).
+ * for the contract at `contractAddress`. The commitments of a transaction go
+ * into the tree in sequence from its `zswapStartIndex` (from the indexer).
+ * Thus the index is that start plus the position of the coin in
+ * `treeCommitments`. The position is found by commitment, because the change
+ * output of the wallet can be first (plan.md fact 16). The function makes sure
+ * that the number of commitments is `zswapEndIndex - zswapStartIndex`.
+ *
+ * Use it only for a transaction that succeeded entirely. If a fallible
+ * segment fails, its commitments are not in the tree.
  */
 export async function contractCoinMtIndex(
   indexerUri: string,
@@ -126,10 +147,11 @@ export async function contractCoinMtIndex(
   contractAddress: ContractAddress,
 ): Promise<bigint> {
   const expected = ZswapOutput.newContractOwned(decodeShieldedCoinInfo(coin), 0, contractAddress).commitment;
-  const position = decodedOutputs(tx.tx).findIndex((o) => o.commitment === expected);
+  const commitments = treeCommitments(tx.tx);
+  const position = commitments.indexOf(expected);
   if (position < 0) throw new Error(`Transaction ${tx.txId} has no output for that coin to ${contractAddress}`);
   const query = `query ($id: HexEncoded!) { transactions(offset: { identifier: $id }) {
-    ... on RegularTransaction { zswapStartIndex } } }`;
+    ... on RegularTransaction { zswapStartIndex zswapEndIndex } } }`;
   const res = await fetch(indexerUri, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -137,12 +159,16 @@ export async function contractCoinMtIndex(
   });
   if (!res.ok) throw new Error(`Indexer query failed: HTTP ${res.status}`);
   const body = (await res.json()) as {
-    data?: { transactions?: { zswapStartIndex?: number }[] };
+    data?: { transactions?: { zswapStartIndex?: number; zswapEndIndex?: number }[] };
     errors?: { message: string }[];
   };
   if (body.errors?.length) throw new Error(`Indexer query failed: ${body.errors[0]!.message}`);
   const start = body.data?.transactions?.[0]?.zswapStartIndex;
-  if (start === undefined) throw new Error(`The indexer has no zswap index for tx ${tx.txId}`);
+  const end = body.data?.transactions?.[0]?.zswapEndIndex;
+  if (start === undefined || end === undefined) throw new Error(`The indexer has no zswap index for tx ${tx.txId}`);
+  if (end - start !== commitments.length) {
+    throw new Error(`Tx ${tx.txId}: the indexer has ${end - start} commitments (${start} to ${end}), the transaction has ${commitments.length}`);
+  }
   return BigInt(start + position);
 }
 

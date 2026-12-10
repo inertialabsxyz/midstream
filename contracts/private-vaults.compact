@@ -1,4 +1,4 @@
-// Private timed vault (plan.md, Phase 2 version).
+// Private timed vault (plan.md, Phase 3 version).
 //
 // A depositor locks a shielded coin for a payee. The amount that the payee can
 // get increases linearly from the start time to the end time.
@@ -23,10 +23,14 @@
 //                coin, in a new note with a new commitment.
 //   cancel       Pays the payee what is due now and the rest to the depositor.
 //
-// Phase 2 limits (removed in later phases):
-// - `notes` is a Set of commitments. A claim removes the old commitment. Phase
-//   3 replaces this with a Merkle tree and nullifiers.
-// - There is no encrypted delivery of the note to the payee (Phase 5).
+// Note commitments go into a HistoricMerkleTree. A note is never removed. To
+// spend a note, the caller proves that its commitment is a leaf of the tree
+// (at any earlier root), and the circuit inserts the NULLIFIER of the note.
+// A nullifier can be inserted only one time. The nullifier does not show
+// which leaf it spends, so a claim is not linked to the vault that it uses.
+//
+// Phase 3 limit: there is no encrypted delivery of the note to the payee
+// (Phase 5).
 //
 // The coin mt_index is not stored on chain. The caller recovers it off chain
 // and gives it with the coinIndex witness. An incorrect index makes a spend
@@ -59,12 +63,17 @@ export struct Note {
   salt: Bytes<32>;
 }
 
-// Commitments of the notes that are not spent. Phase 2 only.
-export ledger notes: Set<Bytes<32>>;
+// The commitments of all notes. The depth (24) is also in notePath and
+// spendNote: change all three together.
+export ledger notes: HistoricMerkleTree<24, Bytes<32>>;
+// The nullifiers of the spent notes.
+export ledger nullifiers: Set<Bytes<32>>;
 
 // The note that the caller spends, and the mt_index of its coin.
 witness noteOpening(): Note;
 witness coinIndex(): Uint<64>;
+// The Merkle path of a commitment in `notes`.
+witness notePath(commitment: Bytes<32>): MerkleTreePath<24, Bytes<32>>;
 
 // Integer division, done off chain. The circuit verifies the result.
 // Returns [quotient, remainder].
@@ -77,6 +86,12 @@ export pure circuit noteCommitment(n: Note): Bytes<32> {
     [pad(32, "private-vault:note"), n.coin, n.total, n.claimed, n.start, n.end, n.payee, n.depositor, n.rho],
     n.salt
   );
+}
+
+// The nullifier of a note. It uses a different domain from the commitment.
+// Each note has a new salt, so each note has a different nullifier.
+export pure circuit noteNullifier(rho: Bytes<32>, salt: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<3, Bytes<32>>>([pad(32, "private-vault:nullifier"), rho, salt]);
 }
 
 // The salt of the next note. Both parties can calculate it (plan.md 4.5).
@@ -102,15 +117,22 @@ circuit releasedAt(n: Note, t: Uint<64>): Uint<64> {
   return q;
 }
 
-// Gets the note from the witness, and makes sure that its commitment is in
-// `notes` and that `now` is not after the block time. Returns the note and
-// its commitment.
-circuit openNote(now: Uint<64>): [Note, Bytes<32>] {
+// Gets the note from the witness. Makes sure that its commitment is a leaf
+// of `notes` and that it is not spent, and marks it as spent. Makes sure that
+// `now` is not after the block time.
+circuit spendNote(now: Uint<64>): Note {
   const n = noteOpening();
-  const c = disclose(noteCommitment(n));
-  assert(notes.member(c), "Unknown note");
+  const c = noteCommitment(n);
+  const path = notePath(c);
+  // Bind the path to this note (plan.md fact 7). Without it, any valid path
+  // passes.
+  assert(path.leaf == c, "The path is for a different note");
+  assert(notes.checkRoot(disclose(merkleTreePathRoot<24, Bytes<32>>(path))), "Unknown note");
+  const nf = disclose(noteNullifier(n.rho, n.salt));
+  assert(!nullifiers.member(nf), "The note is already spent");
+  nullifiers.insert(nf);
   assert(blockTimeGte(disclose(now)), "The time is in the future");
-  return [n, c];
+  return n;
 }
 
 // The coin of a note, with the mt_index from the witness, for sendShielded.
@@ -138,7 +160,7 @@ export circuit createVault(note: Note): [] {
 // Pays the payee what is due at `now`. Returns the new note (claimed ==
 // total when the vault is complete). The return value is not public.
 export circuit claim(now: Uint<64>): Note {
-  const [n, c] = openNote(now);
+  const n = spendNote(now);
   const released = releasedAt(n, now);
   assert(released > n.claimed, "Nothing is due");
   const due = (released - n.claimed) as Uint<64>;
@@ -148,7 +170,6 @@ export circuit claim(now: Uint<64>): Note {
     left<ZswapCoinPublicKey, ContractAddress>(disclose(n.payee.coinKey)),
     disclose(due)
   );
-  notes.remove(c);
 
   // The vault is complete when all of the total is released. Then there is
   // no change coin and no new note.
@@ -168,7 +189,7 @@ export circuit claim(now: Uint<64>): Note {
 // Pays the payee what is due at `now`, and the rest to the depositor. Ends the
 // vault. A zero amount is not sent.
 export circuit cancel(now: Uint<64>): [] {
-  const [n, c] = openNote(now);
+  const n = spendNote(now);
   const released = releasedAt(n, now);
   const due = (released - n.claimed) as Uint<64>;
   const refund = (n.total - released) as Uint<64>;
@@ -186,5 +207,4 @@ export circuit cancel(now: Uint<64>): [] {
     const sent = sendShielded(disclose(heldCoin(n)), payee, disclose(due));
     sendImmediateShielded(sent.change.value, depositor, disclose(refund));
   }
-  notes.remove(c);
 }
