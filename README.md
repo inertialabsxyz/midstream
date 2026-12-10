@@ -43,6 +43,14 @@ See `ui/README.md`.
 | `make ui-build` | Build the static site in `ui/dist` |
 | `make proof-up`, `make proof-down` | Start or stop only the proof server |
 
+`app/` is the customer app: private vaults only, for payers and payees. See
+`app/README.md`.
+
+| Command | What it does |
+|---|---|
+| `make app-dev` | Start the customer app dev server on http://localhost:5174 |
+| `make app-build` | Build the static site in `app/dist` |
+
 ## Private vault
 
 A vault is a **note**: the coin that holds the funds, the amounts, the times,

@@ -1,0 +1,212 @@
+// Settings: the contract address, the recovery key, the proofs, the network.
+import { useState } from 'react';
+import { useApp } from '../app-state';
+import { shortKey } from '../components/format';
+import { useTask } from '../components/task';
+import { Button, Card, Field, Input, Modal, Notice, PageTitle, Row, TextArea } from '../components/ui';
+import { contractStateData } from '../midnight/common';
+import { backupText, parseBackup, saveNoteKey } from '../midnight/note-key';
+import { DEFAULT_PROOF_SERVER_URL, type ProvingMode } from '../midnight/providers';
+import { normalizeContractAddress } from '../midnight/settings';
+import { NETWORKS } from '../midnight/wallet';
+
+export function SettingsPage() {
+  return (
+    <>
+      <PageTitle title="Settings" />
+      <div className="space-y-6">
+        <ContractSettings />
+        <RecoveryKey />
+        <ProofSettings />
+        <About />
+      </div>
+    </>
+  );
+}
+
+const Section = ({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) => (
+  <Card className="grid gap-6 md:grid-cols-[16rem_1fr]">
+    <div>
+      <h2 className="font-semibold">{title}</h2>
+      {description && <p className="mt-1 text-sm text-stone-600">{description}</p>}
+    </div>
+    <div className="space-y-4">{children}</div>
+  </Card>
+);
+
+function ContractSettings() {
+  const { session, contractAddress, setContractAddress, providers } = useApp();
+  const [text, setText] = useState(contractAddress ?? '');
+  const task = useTask();
+  const save = () =>
+    task.run('Checking the contract…', async () => {
+      const address = normalizeContractAddress(text);
+      // Read the contract, so that a typing error shows now and not later.
+      await contractStateData(await providers(), address);
+      setContractAddress(address);
+      setText(address);
+      return 'Saved. The app uses this contract now.';
+    });
+  return (
+    <Section title="Vault contract" description={`The private vault contract on ${networkLabel(session.networkId)}. Your provider gives you this address.`}>
+      <Field label="Contract address">
+        <Input className="font-mono text-sm" spellCheck={false} placeholder="64 hexadecimal characters" value={text} onChange={(e) => setText(e.target.value)} />
+      </Field>
+      <div className="flex gap-2">
+        <Button busy={task.busy} disabled={!text.trim() || text.trim() === contractAddress} onClick={() => void save()}>
+          Save
+        </Button>
+        {contractAddress && (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setContractAddress(null);
+              setText('');
+              task.clear();
+            }}
+          >
+            Remove
+          </Button>
+        )}
+      </div>
+      {task.view}
+    </Section>
+  );
+}
+
+function RecoveryKey() {
+  const { session, noteKey, setNoteKey, backedUp, setBackedUp } = useApp();
+  const [restoring, setRestoring] = useState(false);
+  const [text, setText] = useState('');
+  const task = useTask();
+
+  const download = () => {
+    const blob = new Blob([backupText(noteKey) + '\n'], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `linear-pay-recovery-key-${session.coinPublicKey.slice(0, 8)}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setBackedUp(true);
+  };
+
+  const restore = () =>
+    task.run('Restoring…', async () => {
+      const keys = parseBackup(text);
+      await saveNoteKey(session, keys);
+      setNoteKey(keys);
+      setBackedUp(true);
+      setRestoring(false);
+      setText('');
+      return 'Restored. The app now finds the vaults of this recovery key.';
+    });
+
+  return (
+    <Section
+      title="Recovery key"
+      description="This key finds your vaults on the chain. It is only in this browser. Keep a copy in a safe place."
+    >
+      {backedUp ? (
+        <Notice kind="ok">You downloaded the recovery key for this wallet account.</Notice>
+      ) : (
+        <Notice kind="warn">You have not downloaded the recovery key yet.</Notice>
+      )}
+      <Notice kind="info">
+        Anybody with this key can see your vaults (amounts, dates and parties). They cannot take your tokens with it.
+      </Notice>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={download}>Download recovery key</Button>
+        <Button variant="secondary" onClick={() => setRestoring(true)}>
+          Restore from a file
+        </Button>
+      </div>
+      {task.view}
+      <Modal open={restoring} title="Restore a recovery key" onClose={() => setRestoring(false)}>
+        <div className="space-y-4">
+          <Notice kind="warn">
+            This replaces the key in this browser. Download the current key first if it finds vaults that you need. Your
+            payment address also changes.
+          </Notice>
+          <Field label="Recovery key file">
+            <Input
+              type="file"
+              accept=".txt,text/plain"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (f) setText((await f.text()).trim());
+              }}
+            />
+          </Field>
+          <Field label="Or paste the key">
+            <TextArea rows={3} spellCheck={false} placeholder="linear-pay-note-key-v1:…" value={text} onChange={(e) => setText(e.target.value)} />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setRestoring(false)}>
+              Cancel
+            </Button>
+            <Button busy={task.busy} disabled={!text.trim()} onClick={() => void restore()}>
+              Restore
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </Section>
+  );
+}
+
+function ProofSettings() {
+  const { session, setProving } = useApp();
+  const [mode, setMode] = useState<ProvingMode>(session.proving.mode);
+  const [url, setUrl] = useState(session.proving.proofServerUrl || DEFAULT_PROOF_SERVER_URL);
+  const changed = mode !== session.proving.mode || (mode === 'local' && url !== session.proving.proofServerUrl);
+  return (
+    <Section
+      title="Private proofs"
+      description="Each transaction needs a zero-knowledge proof. The proof inputs include your private vault data."
+    >
+      <div className="space-y-2 text-sm">
+        <label className="flex items-start gap-2">
+          <input type="radio" className="mt-0.5 accent-teal-700" checked={mode === 'wallet'} onChange={() => setMode('wallet')} />
+          <span>
+            <span className="font-medium">My wallet makes the proofs</span>
+            <span className="block text-stone-500">Recommended. The wallet uses the proof server in its own settings.</span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2">
+          <input type="radio" className="mt-0.5 accent-teal-700" checked={mode === 'local'} onChange={() => setMode('local')} />
+          <span>
+            <span className="font-medium">A proof server on my computer</span>
+            <span className="block text-stone-500">Do not use a public proof server: it would see your private data.</span>
+          </span>
+        </label>
+      </div>
+      {mode === 'local' && (
+        <Field label="Proof server address">
+          <Input value={url} onChange={(e) => setUrl(e.target.value)} />
+        </Field>
+      )}
+      <Button disabled={!changed} onClick={() => setProving({ mode, proofServerUrl: url })}>
+        Save
+      </Button>
+    </Section>
+  );
+}
+
+function About() {
+  const { session } = useApp();
+  return (
+    <Section title="Connection">
+      <dl className="divide-y divide-stone-100">
+        <Row label="Network">{networkLabel(session.networkId)}</Row>
+        <Row label="Wallet account">{shortKey(session.coinPublicKey)}</Row>
+        <Row label="Indexer">
+          <span className="break-all text-sm font-normal">{session.indexerUri}</span>
+        </Row>
+      </dl>
+      <p className="text-sm text-stone-500">To use a different network, change it in your wallet, then lock and connect again.</p>
+    </Section>
+  );
+}
+
+const networkLabel = (id: string) => NETWORKS.find((n) => n.id === id)?.label ?? id;

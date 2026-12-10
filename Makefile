@@ -13,6 +13,10 @@
 # Browser UI (ui/):
 #   make ui-dev     dev server on http://localhost:5173 (compiles the contracts first)
 #   make ui-build   static site in ui/dist
+#
+# Customer app (app/), private vaults only:
+#   make app-dev    dev server on http://localhost:5174
+#   make app-build  static site in app/dist
 
 CONTRACT    := vaults
 SRC         := contracts/$(CONTRACT).compact
@@ -36,7 +40,7 @@ PRIV_KEYS   := $(PRIV_OUT)/keys/claim.prover
 .PHONY: help install compile compile-fast env-up env-down wait-dust fund-wallets fund-lace \
         compile-token compile-token-fast test-token-local \
         compile-private compile-private-fast test-private-sim test-private-local test-privacy-local test-sim test test-local clean \
-        proof-up proof-down ui-dev ui-build ui-typecheck
+        proof-up proof-down ui-dev ui-build ui-typecheck app-dev app-build app-typecheck
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -127,6 +131,17 @@ ui-build: $(KEYS) $(TOKEN_KEYS) $(PRIV_KEYS) ## Build the UI as a static site in
 
 ui-typecheck: $(JS) $(TOKEN_JS) $(PRIV_JS) ## Typecheck the UI
 	yarn --cwd ui typecheck
+
+# Customer app (app/): private vaults only. It serves the private vault keys.
+
+app-dev: $(PRIV_KEYS) ## Start the customer app dev server (http://localhost:5174)
+	yarn --cwd app dev --port 5174
+
+app-build: $(PRIV_KEYS) ## Build the customer app as a static site in app/dist
+	yarn --cwd app build
+
+app-typecheck: $(PRIV_JS) ## Typecheck the customer app
+	yarn --cwd app typecheck
 
 # Tests.
 

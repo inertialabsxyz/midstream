@@ -1,0 +1,141 @@
+// The state that all pages share after the user unlocks: the wallet session,
+// the note key, the contract address and the vaults of the user.
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { EncryptionKeys } from '../../contracts/private-vaults-delivery.js';
+import type { AnyProviders } from './midnight/common';
+import { ZK_PATH } from './midnight/contracts';
+import { findVaults, joinPrivateVaults } from './midnight/private-vault-api';
+import { buildProviders, type Session } from './midnight/providers';
+import { settings } from './midnight/settings';
+import { toViews, type VaultView } from './midnight/vault-view';
+import { errorText } from './midnight/wallet';
+
+type VaultsState = { list: VaultView[] | null; loading: boolean; error: string | null; at: number | null };
+
+type Ctx = {
+  session: Session;
+  /** Changes the proof settings of the session (Settings page). */
+  setProving: (p: Session['proving']) => void;
+  /** True after the user downloaded the recovery key of this wallet account. */
+  backedUp: boolean;
+  setBackedUp: (done: boolean) => void;
+  noteKey: EncryptionKeys;
+  setNoteKey: (k: EncryptionKeys) => void;
+  contractAddress: string | null;
+  setContractAddress: (a: string | null) => void;
+  /** The providers for the private vault contract. */
+  providers: () => Promise<AnyProviders>;
+  /** The providers, after a check that the contract exists and the private state is ready. */
+  contractProviders: () => Promise<{ providers: AnyProviders; address: string }>;
+  vaults: VaultsState;
+  refreshVaults: () => Promise<void>;
+};
+
+const AppContext = createContext<Ctx | null>(null);
+
+export function AppStateProvider({
+  session,
+  noteKey: initialKey,
+  onSessionChange,
+  children,
+}: {
+  session: Session;
+  noteKey: EncryptionKeys;
+  onSessionChange: (s: Session) => void;
+  children: ReactNode;
+}) {
+  const [backedUp, setBackedUpState] = useState(() => settings.backedUp.get(session.coinPublicKey));
+  const setBackedUp = useCallback(
+    (done: boolean) => {
+      settings.backedUp.set(session.coinPublicKey, done);
+      setBackedUpState(done);
+    },
+    [session.coinPublicKey],
+  );
+  const setProving = useCallback(
+    (proving: Session['proving']) => {
+      settings.proving.set(proving.mode);
+      settings.proofServerUrl.set(proving.proofServerUrl);
+      onSessionChange({ ...session, proving });
+    },
+    [session, onSessionChange],
+  );
+  const [noteKey, setNoteKey] = useState(initialKey);
+  const [contractAddress, setAddress] = useState(() => settings.contractAddress.get(session.networkId));
+  const [vaults, setVaults] = useState<VaultsState>({ list: null, loading: false, error: null, at: null });
+
+  // One set of providers for each session (a new session after a change of the proof settings).
+  const providersRef = useRef<{ session: Session; p: Promise<AnyProviders> } | null>(null);
+  const providers = useCallback(() => {
+    if (providersRef.current?.session !== session) {
+      const p = buildProviders(session, ZK_PATH);
+      const entry = { session, p };
+      p.catch(() => {
+        if (providersRef.current === entry) providersRef.current = null;
+      });
+      providersRef.current = entry;
+    }
+    return providersRef.current.p;
+  }, [session]);
+
+  const setContractAddress = useCallback(
+    (a: string | null) => {
+      settings.contractAddress.set(session.networkId, a);
+      setAddress(a);
+      setVaults({ list: null, loading: false, error: null, at: null });
+    },
+    [session.networkId],
+  );
+
+  const contractProviders = useCallback(async () => {
+    if (!contractAddress) throw new Error('Set the contract address in Settings first.');
+    const p = await providers();
+    await joinPrivateVaults(p, contractAddress);
+    return { providers: p, address: contractAddress };
+  }, [contractAddress, providers]);
+
+  // A scan reads the whole contract. Only the newest call updates the state.
+  const scanId = useRef(0);
+  const refreshVaults = useCallback(async () => {
+    if (!contractAddress) return;
+    const id = ++scanId.current;
+    setVaults((v) => ({ ...v, loading: true, error: null }));
+    try {
+      const p = await providers();
+      const found = await findVaults(session, p, contractAddress, noteKey);
+      if (id === scanId.current) setVaults({ list: toViews(session, found), loading: false, error: null, at: Date.now() });
+    } catch (e) {
+      console.error(e);
+      if (id === scanId.current) setVaults((v) => ({ ...v, loading: false, error: errorText(e) }));
+    }
+  }, [contractAddress, providers, session, noteKey]);
+
+  useEffect(() => {
+    void refreshVaults();
+  }, [refreshVaults]);
+
+  const value = useMemo<Ctx>(
+    () => ({
+      session,
+      setProving,
+      backedUp,
+      setBackedUp,
+      noteKey,
+      setNoteKey,
+      contractAddress,
+      setContractAddress,
+      providers,
+      contractProviders,
+      vaults,
+      refreshVaults,
+    }),
+    [session, setProving, backedUp, setBackedUp, noteKey, contractAddress, setContractAddress, providers, contractProviders, vaults, refreshVaults],
+  );
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp(): Ctx {
+  const c = useContext(AppContext);
+  if (!c) throw new Error('useApp is used outside AppStateProvider');
+  return c;
+}

@@ -1,0 +1,150 @@
+// The midnight-js providers for the browser. Each Node provider of
+// src/providers.ts has a browser replacement:
+//
+//   provider              Node (src/providers.ts)     Browser (here)
+//   --------------------  --------------------------  ---------------------------------------
+//   publicDataProvider    indexer from src/config.ts  indexer of the wallet (or VITE_INDEXER_*)
+//   zkConfigProvider      NodeZkConfigProvider        FetchZkConfigProvider (the page origin)
+//   proofProvider         local proof server          the wallet, or a local proof server
+//   privateStateProvider  LevelDB on disk             LevelDB on IndexedDB (private-state.ts)
+//   walletProvider        wallet SDK                  the wallet: balanceUnsealedTransaction
+//   midnightProvider      wallet SDK                  the wallet: submitTransaction
+import type { ConnectedAPI } from '@midnightntwrk/dapp-connector-api';
+import { dappConnectorProofProvider } from '@midnight-ntwrk/midnight-js-dapp-connector-proof-provider';
+import { FetchZkConfigProvider } from '@midnight-ntwrk/midnight-js-fetch-zk-config-provider';
+import { httpClientProofProvider } from '@midnight-ntwrk/midnight-js-http-client-proof-provider';
+import { indexerPublicDataProvider } from '@midnight-ntwrk/midnight-js-indexer-public-data-provider';
+import { CostModel, Transaction } from '@midnight-ntwrk/midnight-js-protocol/v9';
+import {
+  createLedger9MidnightProvider,
+  createLedger9WalletProvider,
+  type MidnightProviders,
+  type ProofProvider,
+  type ZKConfigProvider,
+} from '@midnight-ntwrk/midnight-js-types';
+import { fromHex, parseCoinPublicKeyToHex, parseEncPublicKeyToHex, toHex } from '@midnight-ntwrk/midnight-js-utils';
+import { openPrivateState } from './private-state';
+
+/**
+ * Where the ZK proofs are made.
+ *  - wallet: the wallet proves (ConnectedAPI.getProvingProvider). Lace sends
+ *    the request to the proof server in its settings.
+ *  - local: a proof server that you run (`make proof-up`, port 6300).
+ * Do not use a public proof server: it sees the private inputs of the proof
+ * (the note, the secret key).
+ */
+export type ProvingMode = 'wallet' | 'local';
+export type Proving = { mode: ProvingMode; proofServerUrl: string };
+export const DEFAULT_PROOF_SERVER_URL = 'http://127.0.0.1:6300';
+
+/** What all providers of one wallet session share. */
+export type Session = {
+  api: ConnectedAPI;
+  networkId: string;
+  /** Hex. */
+  coinPublicKey: string;
+  /** Hex. The Zswap encryption public key of the wallet. */
+  encryptionPublicKey: string;
+  /** Bech32m. */
+  unshieldedAddress: string;
+  indexerUri: string;
+  indexerWsUri: string;
+  passphrase: string;
+  proving: Proving;
+};
+
+/** Reads the keys and the indexer of the connected wallet. */
+export async function readSession(api: ConnectedAPI, passphrase: string, proving: Proving): Promise<Session> {
+  const config = await api.getConfiguration();
+  const { shieldedCoinPublicKey, shieldedEncryptionPublicKey } = await api.getShieldedAddresses();
+  const { unshieldedAddress } = await api.getUnshieldedAddress();
+  return {
+    api,
+    networkId: config.networkId,
+    // The wallet can give Bech32m. The ledger uses hex. parse*ToHex keeps hex as it is.
+    coinPublicKey: parseCoinPublicKeyToHex(shieldedCoinPublicKey, config.networkId),
+    encryptionPublicKey: parseEncPublicKeyToHex(shieldedEncryptionPublicKey, config.networkId),
+    unshieldedAddress,
+    indexerUri: import.meta.env.VITE_INDEXER_URI ?? config.indexerUri,
+    indexerWsUri: import.meta.env.VITE_INDEXER_WS_URI ?? config.indexerWsUri,
+    passphrase,
+    proving,
+  };
+}
+
+/**
+ * Runs a wallet call. A wallet rejects with a plain object { type, code,
+ * reason }, not an Error. midnight-js keeps only the message of an Error in
+ * its `cause` chain, so it would show this object as "[object Object]". Thus
+ * change it to an Error that holds the reason.
+ */
+async function walletCall<T>(what: string, call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (e) {
+    if (e instanceof Error) throw e;
+    const x = (e ?? {}) as { code?: string; reason?: string; message?: string };
+    let detail = x.reason ?? x.message;
+    if (detail === undefined) {
+      try {
+        detail = JSON.stringify(e);
+      } catch {
+        detail = String(e);
+      }
+    }
+    throw new Error(`The wallet refused ${what}${x.code ? ` (${x.code})` : ''}: ${detail}`);
+  }
+}
+
+async function proofProviderFor<C extends string>(s: Session, zk: ZKConfigProvider<C>): Promise<ProofProvider> {
+  if (s.proving.mode === 'local') return httpClientProofProvider(s.proving.proofServerUrl, zk);
+  // Not all wallets can make proofs (for example, Lace before 2.1.0).
+  if (typeof s.api.getProvingProvider !== 'function') {
+    throw new Error('Your wallet cannot make proofs. In Settings, under "Private proofs", choose a proof server on your computer.');
+  }
+  return dappConnectorProofProvider(s.api, zk, CostModel.initialCostModel());
+}
+
+/**
+ * The providers for one contract. `zkPath`: the served path of its ZK files
+ * (contracts.ts ZK_PATH). Each call makes a new private state provider.
+ */
+export async function buildProviders<C extends string = string>(s: Session, zkPath: string): Promise<MidnightProviders<C>> {
+  const zkConfigProvider = new FetchZkConfigProvider<C>(new URL(zkPath, window.location.origin).toString(), {
+    fetchFunc: fetch.bind(window),
+  });
+  const publicDataProvider = indexerPublicDataProvider({
+    queryURL: s.indexerUri,
+    subscriptionURL: s.indexerWsUri,
+    // The default comes from isomorphic-ws, which has no named export in the
+    // browser build. Give the browser WebSocket.
+    webSocket: window.WebSocket as never,
+  });
+  const walletProvider = createLedger9WalletProvider({
+    getCoinPublicKey: () => s.coinPublicKey,
+    getEncryptionPublicKey: () => s.encryptionPublicKey,
+    // The wallet adds the fee inputs, signs and binds. The connector uses hex
+    // and has no TTL: the wallet sets the expiry.
+    balanceTx: async (tx) => {
+      const { tx: balanced } = await walletCall('to balance the transaction', () =>
+        s.api.balanceUnsealedTransaction(toHex(tx.serialize())),
+      );
+      return Transaction.deserialize('signature', 'proof', 'binding', fromHex(balanced));
+    },
+  });
+  const midnightProvider = createLedger9MidnightProvider(async (tx) => {
+    const id = tx.deserialize({ v9: Transaction }).identifiers()[0];
+    if (id === undefined) throw new Error('The transaction has no identifier');
+    await walletCall('to submit the transaction', () => s.api.submitTransaction(toHex(tx.serialize())));
+    return id;
+  });
+  return {
+    privateStateProvider: openPrivateState(s.coinPublicKey, s.passphrase),
+    publicDataProvider,
+    zkConfigProvider,
+    proofProvider: await proofProviderFor(s, zkConfigProvider),
+    walletProvider,
+    midnightProvider,
+    config: { networkId: s.networkId, ttlSeconds: 3600 },
+  } as MidnightProviders<C>;
+}

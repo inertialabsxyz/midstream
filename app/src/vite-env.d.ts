@@ -1,0 +1,11 @@
+/// <reference types="vite/client" />
+
+interface ImportMetaEnv {
+  /** The network id to ask the wallet for: undeployed (local), preview, preprod or mainnet. */
+  readonly VITE_NETWORK_ID?: string;
+  /** Optional: an indexer to use in place of the indexer of the wallet. */
+  readonly VITE_INDEXER_URI?: string;
+  readonly VITE_INDEXER_WS_URI?: string;
+  /** Optional: the private vault contract on VITE_NETWORK_ID. The user can change it in Settings. */
+  readonly VITE_CONTRACT_ADDRESS?: string;
+}

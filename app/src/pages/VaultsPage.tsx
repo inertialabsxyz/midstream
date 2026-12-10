@@ -1,0 +1,298 @@
+// All the vaults of the user: as payee, as depositor, or both.
+//
+// "Due now" is an estimate from the clock of this computer. The contract
+// uses the time that the claim gives (a little before the block time), so the
+// amount that a claim pays can be a little different.
+import { useEffect, useMemo, useState } from 'react';
+import { useApp } from '../app-state';
+import { amount, date, dateTime, duration, relative, shortKey, Token } from '../components/format';
+import { txSteps, useTask } from '../components/task';
+import { Badge, Button, Card, Modal, Notice, PageTitle, Row } from '../components/ui';
+import { cancel, claim, missingZswapKey } from '../midnight/private-vault-api';
+import {
+  cancelSplit,
+  dueNow,
+  nowClock,
+  perDay,
+  releasedNow,
+  statusAt,
+  type Status,
+  type VaultView,
+} from '../midnight/vault-view';
+
+type Filter = 'all' | 'receiving' | 'paying' | 'closed';
+
+/** The clock, updated every `ms`, for the estimates. */
+function useNow(ms = 5_000): bigint {
+  const [now, setNow] = useState(nowClock);
+  useEffect(() => {
+    const t = setInterval(() => setNow(nowClock()), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+  return now;
+}
+
+export function VaultsPage({ onNew, onReceive }: { onNew: () => void; onReceive: () => void }) {
+  const { vaults, refreshVaults } = useApp();
+  const [filter, setFilter] = useState<Filter>('all');
+  const now = useNow();
+  const list = vaults.list ?? [];
+
+  const counts = useMemo(
+    () => ({
+      all: list.length,
+      receiving: list.filter((v) => v.open && v.role !== 'depositor').length,
+      paying: list.filter((v) => v.open && v.role !== 'payee').length,
+      closed: list.filter((v) => !v.open).length,
+    }),
+    [list],
+  );
+  const shown = list.filter((v) =>
+    filter === 'all' ? true : filter === 'closed' ? !v.open : filter === 'receiving' ? v.open && v.role !== 'depositor' : v.open && v.role !== 'payee',
+  );
+
+  return (
+    <>
+      <PageTitle
+        title="Your vaults"
+        subtitle="The vaults that pay you, and the vaults that you pay into."
+        actions={
+          <div className="flex gap-2">
+            <Button variant="secondary" busy={vaults.loading} onClick={() => void refreshVaults()}>
+              Refresh
+            </Button>
+            <Button onClick={onNew}>New vault</Button>
+          </div>
+        }
+      />
+      {vaults.error && (
+        <Notice kind="error" title="Could not read the vaults">
+          {vaults.error}
+        </Notice>
+      )}
+      {vaults.list === null && vaults.loading && <LoadingCards />}
+      {vaults.list !== null && list.length === 0 && <EmptyState onNew={onNew} onReceive={onReceive} />}
+      {list.length > 0 && (
+        <>
+          <div className="mb-4 flex flex-wrap gap-2" role="tablist">
+            {(
+              [
+                ['all', 'All'],
+                ['receiving', 'Receiving'],
+                ['paying', 'Paying'],
+                ['closed', 'Closed'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={filter === id}
+                className={`rounded-full border px-3.5 py-1.5 text-sm font-medium ${filter === id ? 'border-teal-700 bg-teal-700 text-white' : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'}`}
+                onClick={() => setFilter(id)}
+              >
+                {label} <span className="opacity-70">{counts[id]}</span>
+              </button>
+            ))}
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            {shown.map((v) => (
+              <VaultCard key={v.id} v={v} now={now} />
+            ))}
+          </div>
+          {shown.length === 0 && <p className="text-stone-500">No vaults in this list.</p>}
+        </>
+      )}
+    </>
+  );
+}
+
+function LoadingCards() {
+  return (
+    <div className="grid gap-4 md:grid-cols-2" aria-label="Loading the vaults">
+      {[0, 1].map((i) => (
+        <div key={i} className="h-56 animate-pulse rounded-2xl border border-stone-200 bg-white" />
+      ))}
+    </div>
+  );
+}
+
+function EmptyState({ onNew, onReceive }: { onNew: () => void; onReceive: () => void }) {
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <Card>
+        <h2 className="text-lg font-semibold">Pay someone over time</h2>
+        <p className="mt-1 text-stone-600">Lock tokens in a vault. They release to the payee steadily until the end date.</p>
+        <Button className="mt-4" onClick={onNew}>
+          Make a vault
+        </Button>
+      </Card>
+      <Card>
+        <h2 className="text-lg font-semibold">Get paid</h2>
+        <p className="mt-1 text-stone-600">Give your payment address to the payer. Their vault shows here when they make it.</p>
+        <Button variant="secondary" className="mt-4" onClick={onReceive}>
+          Show my payment address
+        </Button>
+      </Card>
+    </div>
+  );
+}
+
+const STATUS: Record<Status, { label: string; tone: 'teal' | 'sky' | 'amber' | 'stone' | 'rose' | 'emerald' }> = {
+  scheduled: { label: 'Not started', tone: 'sky' },
+  active: { label: 'Releasing', tone: 'teal' },
+  ended: { label: 'Fully released', tone: 'amber' },
+  complete: { label: 'Paid out', tone: 'emerald' },
+  cancelled: { label: 'Stopped', tone: 'stone' },
+};
+
+function roleText(v: VaultView): string {
+  if (v.role === 'both') return 'To yourself';
+  return v.role === 'payee' ? `From ${shortKey(v.counterparty)}` : `To ${shortKey(v.counterparty)}`;
+}
+
+function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
+  const { session, contractProviders, refreshVaults } = useApp();
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const task = useTask();
+  const status = statusAt(v, now);
+  const released = releasedNow(v, now);
+  const due = dueNow(v, now);
+  const claimed = v.claimed;
+  const pct = (x: bigint) => (v.total === 0n ? 0 : Number((x * 10_000n) / v.total) / 100);
+  const isPayee = v.role !== 'depositor';
+  const blocked = (c: 'claim' | 'cancel') => missingZswapKey(session, v.chain, c);
+
+  const doClaim = () =>
+    task.run(txSteps, async (progress) => {
+      const { providers, address } = await contractProviders();
+      await claim(session, providers, address, v.chain, progress);
+      progress('Done. Updating your vaults…');
+      await refreshVaults();
+      return `Claimed. The tokens are on the way to your wallet.`;
+    });
+  const doCancel = () => {
+    setConfirmCancel(false);
+    return task.run(txSteps, async (progress) => {
+      const { providers, address } = await contractProviders();
+      await cancel(session, providers, address, v.chain, progress);
+      progress('Done. Updating your vaults…');
+      await refreshVaults();
+      return 'The vault is stopped. The tokens are on the way to the wallets.';
+    });
+  };
+
+  return (
+    <Card className="flex flex-col gap-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm text-stone-500">{v.role === 'depositor' ? 'You pay' : v.role === 'payee' ? 'You receive' : 'Vault'}</p>
+          <p className="font-medium">{roleText(v)}</p>
+        </div>
+        <Badge tone={STATUS[status].tone}>{STATUS[status].label}</Badge>
+      </div>
+
+      <div>
+        <p className="text-2xl font-semibold tracking-tight">{amount(v.total)}</p>
+        <p className="text-sm text-stone-600">
+          <Token colorHex={v.colorHex} /> · about {amount(perDay(v.total, v.start, v.end))} a day
+        </p>
+      </div>
+
+      {v.open && (
+        <div>
+          <div
+            className="relative h-2.5 overflow-hidden rounded-full bg-stone-100"
+            role="progressbar"
+            aria-valuenow={pct(released)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Released"
+          >
+            <div className="absolute inset-y-0 left-0 bg-teal-200" style={{ width: `${pct(released)}%` }} />
+            <div className="absolute inset-y-0 left-0 bg-teal-700" style={{ width: `${pct(claimed ?? 0n)}%` }} />
+          </div>
+          <div className="mt-1.5 flex justify-between text-xs text-stone-500">
+            <span>
+              <span className="mr-1 inline-block h-2 w-2 rounded-full bg-teal-700" />
+              Taken {amount(claimed ?? 0n)}
+            </span>
+            <span>
+              <span className="mr-1 inline-block h-2 w-2 rounded-full bg-teal-200" />
+              Released ≈ {amount(released)}
+            </span>
+          </div>
+        </div>
+      )}
+
+      <dl className="divide-y divide-stone-100 border-y border-stone-100">
+        {v.open && (
+          <Row label={isPayee ? 'You can take now' : 'Payee can take now'}>
+            <span className="text-teal-800">≈ {amount(due)}</span>
+          </Row>
+        )}
+        <Row label="Period">
+          {date(v.start)} → {date(v.end)}
+        </Row>
+        <Row label={v.open ? 'Timing' : 'Duration'}>
+          {!v.open
+            ? duration(v.end - v.start)
+            : now < v.start
+              ? relative(v.start, now, 'Starts', 'Started')
+              : relative(v.end, now, 'Ends', 'Ended')}
+        </Row>
+        {!v.open && claimed !== undefined && <Row label="Paid to the payee">{amount(claimed)}</Row>}
+        {v.claims > 0 && <Row label="Claims">{v.claims}</Row>}
+      </dl>
+
+      {v.open && (
+        <div className="flex flex-wrap gap-2">
+          {isPayee && (
+            <Button busy={task.busy} disabled={due === 0n || blocked('claim')} onClick={() => void doClaim()}>
+              {due === 0n ? 'Nothing to take yet' : `Take ≈ ${amount(due)}`}
+            </Button>
+          )}
+          <Button variant="secondary" disabled={task.busy || blocked('cancel')} onClick={() => setConfirmCancel(true)}>
+            Stop vault
+          </Button>
+        </div>
+      )}
+      {(blocked('claim') || blocked('cancel')) && v.open && (
+        <p className="text-xs text-stone-500">This vault was made with an older version. Use the developer app to stop it.</p>
+      )}
+      {task.view}
+
+      <Modal open={confirmCancel} title="Stop this vault?" onClose={() => setConfirmCancel(false)}>
+        <CancelPreview v={v} />
+        <div className="mt-6 flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setConfirmCancel(false)}>
+            Keep it
+          </Button>
+          <Button variant="danger" onClick={() => void doCancel()}>
+            Stop vault
+          </Button>
+        </div>
+      </Modal>
+    </Card>
+  );
+}
+
+function CancelPreview({ v }: { v: VaultView }) {
+  const now = useNow(1_000);
+  const { toPayee, toDepositor } = cancelSplit(v, now);
+  const you = (party: 'payee' | 'depositor') => v.role === party || v.role === 'both';
+  return (
+    <div className="space-y-4">
+      <p className="text-stone-700">
+        The vault closes now. The payee gets what is released and not yet taken. The payer gets back the rest. You cannot undo
+        this.
+      </p>
+      <dl className="rounded-xl bg-stone-50 px-4 py-2">
+        <Row label={you('payee') ? 'To you (payee)' : 'To the payee'}>≈ {amount(toPayee)}</Row>
+        <Row label={you('depositor') ? 'Back to you (payer)' : 'Back to the payer'}>≈ {amount(toDepositor)}</Row>
+      </dl>
+      <p className="text-xs text-stone-500">
+        Estimate at {dateTime(now)}. The amounts change a little each second while the vault releases.
+      </p>
+    </div>
+  );
+}

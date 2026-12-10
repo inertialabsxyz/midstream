@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "workspaces": [
-    "ui"
+    "ui",
+    "app"
   ],
   "type": "module",
   "engines": {

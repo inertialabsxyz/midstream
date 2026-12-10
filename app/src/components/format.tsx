@@ -1,0 +1,59 @@
+// Formats for amounts, tokens and times.
+//
+// A shielded token has no name and no decimals on chain: only a color (a
+// 32-byte hash). Thus the app shows amounts in the smallest unit, and names a
+// token by the start of its color.
+
+/** "12,345" */
+export const amount = (v: bigint): string => v.toLocaleString();
+
+export const tokenName = (colorHex: string): string => `Token ${colorHex.slice(0, 6)}`;
+
+/** A small color mark that is calculated from the token color, so that the user can see which token it is. */
+export const TokenDot = ({ colorHex }: { colorHex: string }) => (
+  <span
+    aria-hidden
+    className="inline-block h-3 w-3 shrink-0 rounded-full ring-1 ring-black/10"
+    style={{ background: `#${colorHex.slice(0, 6)}` }}
+  />
+);
+
+export const Token = ({ colorHex }: { colorHex: string }) => (
+  <span className="inline-flex items-center gap-1.5" title={colorHex}>
+    <TokenDot colorHex={colorHex} />
+    {tokenName(colorHex)}
+  </span>
+);
+
+export const date = (s: bigint): string =>
+  new Date(Number(s) * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+
+export const dateTime = (s: bigint): string =>
+  new Date(Number(s) * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+/** "3 days", "5 hours", "12 minutes" */
+export function duration(seconds: bigint): string {
+  const s = Number(seconds < 0n ? -seconds : seconds);
+  const units: [number, string][] = [
+    [365 * 86_400, 'year'],
+    [30 * 86_400, 'month'],
+    [7 * 86_400, 'week'],
+    [86_400, 'day'],
+    [3_600, 'hour'],
+    [60, 'minute'],
+  ];
+  for (const [size, name] of units) {
+    if (s >= size) {
+      const n = Math.floor(s / size);
+      return `${n} ${name}${n === 1 ? '' : 's'}`;
+    }
+  }
+  return 'less than a minute';
+}
+
+/** "starts in 2 days", "ends in 3 weeks", "ended 1 day ago" */
+export function relative(target: bigint, now: bigint, future: string, past: string): string {
+  return target > now ? `${future} in ${duration(target - now)}` : `${past} ${duration(now - target)} ago`;
+}
+
+export const shortKey = (hex: string): string => (hex === 'you' ? 'you' : `${hex.slice(0, 8)}…${hex.slice(-4)}`);

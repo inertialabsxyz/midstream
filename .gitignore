@@ -10,3 +10,6 @@ deployment.json
 /ui/dist
 /ui/node_modules
 /ui/.env.local
+/app/dist
+/app/node_modules
+/app/.env.local

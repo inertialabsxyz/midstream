@@ -1,0 +1,327 @@
+// linear-pay: private payments that release over time.
+//
+// 1. Connect a Midnight wallet (DApp Connector API 4.x).
+// 2. Make or type the passphrase of the encrypted store in this browser. The
+//    store keeps the note key, which finds the vaults of the user on chain.
+// 3. The pages: Vaults, New vault, Get paid, Settings.
+import { useEffect, useState } from 'react';
+import type { InitialAPI } from '@midnightntwrk/dapp-connector-api';
+import { AppStateProvider, useApp } from './app-state';
+import { Button, Card, Field, Input, Notice, Select } from './components/ui';
+import { useTask } from './components/task';
+import { shortKey } from './components/format';
+import { loadNoteKey, newNoteKey, saveNoteKey } from './midnight/note-key';
+import { checkPassphrase, unlockPrivateState } from './midnight/private-state';
+import { DEFAULT_PROOF_SERVER_URL, type Session, readSession } from './midnight/providers';
+import { settings } from './midnight/settings';
+import { NETWORKS, connectWallet, defaultNetworkId, findWallets } from './midnight/wallet';
+import type { EncryptionKeys } from '../../contracts/private-vaults-delivery.js';
+import { VaultsPage } from './pages/VaultsPage';
+import { NewVaultPage } from './pages/NewVaultPage';
+import { ReceivePage } from './pages/ReceivePage';
+import { SettingsPage } from './pages/SettingsPage';
+import { WalletFunds } from './components/WalletFunds';
+
+export function App() {
+  const [connected, setConnected] = useState<Session | null>(null);
+  const [unlocked, setUnlocked] = useState<{ session: Session; noteKey: EncryptionKeys } | null>(null);
+  const signOut = () => {
+    setUnlocked(null);
+    setConnected(null);
+  };
+
+  if (unlocked) {
+    return (
+      <AppStateProvider
+        session={unlocked.session}
+        noteKey={unlocked.noteKey}
+        onSessionChange={(session) => setUnlocked((u) => (u ? { ...u, session } : u))}
+      >
+        <Shell onSignOut={signOut} />
+      </AppStateProvider>
+    );
+  }
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-12">
+      <div className="w-full max-w-md space-y-6">
+        <Brand />
+        {!connected ? (
+          <Welcome onConnected={setConnected} />
+        ) : (
+          <Unlock connected={connected} onUnlocked={(session, noteKey) => setUnlocked({ session, noteKey })} onBack={signOut} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+const Brand = () => (
+  <div className="text-center">
+    <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-700 text-xl font-bold text-white">lp</div>
+    <h1 className="text-3xl font-semibold tracking-tight">linear-pay</h1>
+    <p className="mt-2 text-stone-600">Private payments that release a little at a time.</p>
+  </div>
+);
+
+function Welcome({ onConnected }: { onConnected: (s: Session) => void }) {
+  const [wallets, setWallets] = useState<InitialAPI[]>([]);
+  const [chosen, setChosen] = useState(0);
+  const [networkId, setNetworkId] = useState(defaultNetworkId);
+  const [advanced, setAdvanced] = useState(false);
+  const task = useTask();
+
+  // A wallet extension can add itself to window.midnight after the page loads.
+  useEffect(() => {
+    const read = () => setWallets(findWallets());
+    read();
+    const t = setInterval(read, 500);
+    const stop = setTimeout(() => clearInterval(t), 5_000);
+    return () => {
+      clearInterval(t);
+      clearTimeout(stop);
+    };
+  }, []);
+
+  const connect = () =>
+    task.run('Connecting…', async (progress) => {
+      const w = wallets[chosen];
+      if (!w) throw new Error('No Midnight wallet found. Install a Midnight wallet, such as Lace or 1AM, then reload the page.');
+      progress(`Approve the connection in ${w.name}.`);
+      const api = await connectWallet(w, networkId);
+      const proving = { mode: settings.proving.get(), proofServerUrl: settings.proofServerUrl.get(DEFAULT_PROOF_SERVER_URL) };
+      onConnected(await readSession(api, '', proving));
+    });
+
+  return (
+    <Card className="space-y-5">
+      <div className="space-y-3 text-sm text-stone-700">
+        <Step n={1}>A payer locks tokens in a vault for a payee.</Step>
+        <Step n={2}>The tokens release steadily between a start date and an end date.</Step>
+        <Step n={3}>The payee takes what is released at any time. The payer or the payee can stop the vault at any time.</Step>
+        <p className="text-stone-500">Amounts, parties and dates stay private: only you and the other party can see them.</p>
+      </div>
+      {wallets.length === 0 ? (
+        <Notice kind="warn" title="No wallet found">
+          Install a Midnight wallet, such as Lace or 1AM, then reload this page.
+        </Notice>
+      ) : (
+        wallets.length > 1 && (
+          <Field label="Wallet" hint="More than one wallet is installed. Choose the one that you use.">
+            <Select value={chosen} onChange={(e) => setChosen(Number(e.target.value))}>
+              {wallets.map((w, i) => (
+                <option key={i} value={i}>
+                  {w.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )
+      )}
+      <Button size="lg" className="w-full" busy={task.busy} disabled={wallets.length === 0} onClick={connect}>
+        Connect wallet
+      </Button>
+      <div>
+        <button className="text-sm text-stone-500 underline-offset-2 hover:underline" onClick={() => setAdvanced((a) => !a)}>
+          {advanced ? 'Hide network' : `Network: ${NETWORKS.find((n) => n.id === networkId)?.label ?? networkId}`}
+        </button>
+        {advanced && (
+          <div className="mt-3">
+            <Field label="Network" hint="Use the same network as your wallet. The wallet refuses a different network.">
+              <Select value={networkId} onChange={(e) => setNetworkId(e.target.value)}>
+                {NETWORKS.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+        )}
+      </div>
+      {task.view}
+    </Card>
+  );
+}
+
+const Step = ({ n, children }: { n: number; children: React.ReactNode }) => (
+  <p className="flex gap-3">
+    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-50 text-xs font-semibold text-teal-800">{n}</span>
+    <span>{children}</span>
+  </p>
+);
+
+function Unlock({
+  connected,
+  onUnlocked,
+  onBack,
+}: {
+  connected: Session;
+  onUnlocked: (s: Session, k: EncryptionKeys) => void;
+  onBack: () => void;
+}) {
+  const isNew = !settings.hasStore.get(connected.coinPublicKey);
+  const [passphrase, setPassphrase] = useState('');
+  const [repeat, setRepeat] = useState('');
+  const task = useTask();
+  const unlock = () =>
+    task.run(isNew ? 'Setting up…' : 'Unlocking…', async () => {
+      if (isNew) {
+        checkPassphrase(passphrase);
+        if (passphrase !== repeat) throw new Error('The two passphrases are not the same.');
+      }
+      await unlockPrivateState(connected.coinPublicKey, passphrase);
+      settings.hasStore.set(connected.coinPublicKey);
+      const session = { ...connected, passphrase };
+      let key = await loadNoteKey(session);
+      if (key === null) {
+        key = newNoteKey();
+        await saveNoteKey(session, key);
+        settings.backedUp.set(connected.coinPublicKey, false);
+      }
+      onUnlocked(session, key);
+    });
+  return (
+    <Card className="space-y-5">
+      <div>
+        <h2 className="text-lg font-semibold">{isNew ? 'Protect this browser' : 'Welcome back'}</h2>
+        <p className="mt-1 text-sm text-stone-600">
+          {isNew
+            ? 'This browser keeps your private vault key in an encrypted store. Make a passphrase for it: 16 or more characters, with letters, digits and symbols.'
+            : 'Type the passphrase of this browser to open your vaults.'}
+        </p>
+      </div>
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void unlock();
+        }}
+      >
+        <Field label="Passphrase">
+          <Input
+            type="password"
+            autoFocus
+            autoComplete={isNew ? 'new-password' : 'current-password'}
+            value={passphrase}
+            onChange={(e) => setPassphrase(e.target.value)}
+          />
+        </Field>
+        {isNew && (
+          <Field label="Type it again">
+            <Input type="password" autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
+          </Field>
+        )}
+        {isNew && (
+          <Notice kind="warn">
+            Nobody can recover this passphrase. Keep it in a password manager. Next, you will download a recovery key.
+          </Notice>
+        )}
+        <Button type="submit" size="lg" className="w-full" busy={task.busy} disabled={passphrase.length === 0}>
+          {isNew ? 'Continue' : 'Unlock'}
+        </Button>
+      </form>
+      {task.view}
+      <p className="text-center text-xs text-stone-500">
+        Wallet account {shortKey(connected.coinPublicKey)} ·{' '}
+        <button className="underline-offset-2 hover:underline" onClick={onBack}>
+          Use a different wallet
+        </button>
+      </p>
+    </Card>
+  );
+}
+
+type Page = 'vaults' | 'new' | 'receive' | 'settings';
+const PAGES: { id: Page; label: string }[] = [
+  { id: 'vaults', label: 'Vaults' },
+  { id: 'new', label: 'New vault' },
+  { id: 'receive', label: 'Get paid' },
+  { id: 'settings', label: 'Settings' },
+];
+
+/** The page from the URL hash, so that the back button of the browser works. */
+function usePage(): [Page, (p: Page) => void] {
+  const read = (): Page => {
+    const h = window.location.hash.slice(1);
+    return PAGES.some((p) => p.id === h) ? (h as Page) : 'vaults';
+  };
+  const [page, setPage] = useState<Page>(read);
+  useEffect(() => {
+    const on = () => setPage(read());
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  return [page, (p) => (window.location.hash = p)];
+}
+
+function Shell({ onSignOut }: { onSignOut: () => void }) {
+  const [page, go] = usePage();
+  const { session, contractAddress } = useApp();
+  return (
+    <div className="min-h-screen">
+      <header className="border-b border-stone-200 bg-white">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-3">
+          <div className="flex items-center gap-6">
+            <button className="flex items-center gap-2" onClick={() => go('vaults')}>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-700 text-sm font-bold text-white">lp</span>
+              <span className="font-semibold">linear-pay</span>
+            </button>
+            <nav className="flex gap-1" aria-label="Main">
+              {PAGES.map((p) => (
+                <button
+                  key={p.id}
+                  aria-current={page === p.id ? 'page' : undefined}
+                  className={`rounded-lg px-3 py-1.5 text-sm font-medium ${page === p.id ? 'bg-teal-50 text-teal-800' : 'text-stone-600 hover:text-stone-900'}`}
+                  onClick={() => go(p.id)}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </nav>
+          </div>
+          <div className="flex items-center gap-4">
+            <WalletFunds api={session.api} />
+            <Button variant="secondary" size="sm" onClick={onSignOut}>
+              Lock
+            </Button>
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto max-w-5xl space-y-6 px-4 py-8">
+        <RecoveryReminder onOpen={() => go('settings')} />
+        {/* The payment address does not depend on the contract: Get paid and Settings work without it. */}
+        {!contractAddress && (page === 'vaults' || page === 'new') ? (
+          <Notice kind="warn" title="Almost ready">
+            <p>Add the address of the vault contract in Settings. Your provider gives you this address.</p>
+            <Button size="sm" className="mt-2" onClick={() => go('settings')}>
+              Open Settings
+            </Button>
+          </Notice>
+        ) : (
+          <>
+            {page === 'vaults' && <VaultsPage onNew={() => go('new')} onReceive={() => go('receive')} />}
+            {page === 'new' && <NewVaultPage onDone={() => go('vaults')} />}
+            {page === 'receive' && <ReceivePage />}
+            {page === 'settings' && <SettingsPage />}
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function RecoveryReminder({ onOpen }: { onOpen: () => void }) {
+  const { backedUp } = useApp();
+  if (backedUp) return null;
+  return (
+    <Notice kind="warn" title="Download your recovery key">
+      <p>
+        Your vaults are found with a key that is only in this browser. If you lose the browser data, you cannot find your vaults
+        again, and their tokens stay locked.
+      </p>
+      <Button size="sm" className="mt-2" onClick={onOpen}>
+        Get the recovery key
+      </Button>
+    </Notice>
+  );
+}
