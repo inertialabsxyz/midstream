@@ -3,7 +3,12 @@
 # Type `make` or `make help` to show the targets.
 #
 # Quick tests:  make test-sim   (in memory, no Docker, a few seconds)
-# Full tests:   make test       (local network in Docker, real proofs, minutes)
+# Full tests:   make test       (local network in Docker, real proofs, about 40 minutes)
+#
+# Private vault only:
+#   make test-private-sim     in memory, no Docker
+#   make test-private-local   devnet flows (network up, wallets funded)
+#   make test-privacy-local   devnet privacy proof (network up, wallets funded)
 
 CONTRACT    := vaults
 SRC         := contracts/$(CONTRACT).compact
@@ -26,7 +31,7 @@ PRIV_KEYS   := $(PRIV_OUT)/keys/claim.prover
 .DEFAULT_GOAL := help
 .PHONY: help install compile compile-fast env-up env-down wait-dust fund-wallets \
         compile-token compile-token-fast test-token-local \
-        compile-private compile-private-fast test-private-local test-privacy-local test-sim test test-local clean
+        compile-private compile-private-fast test-private-sim test-private-local test-privacy-local test-sim test test-local clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -101,6 +106,9 @@ fund-wallets: ## Fund the depositor, payee and outsider wallets (local network)
 
 test-sim: $(JS) $(TOKEN_JS) $(PRIV_JS) ## Quick tests: in memory, no Docker
 	yarn test:sim
+
+test-private-sim: $(PRIV_JS) ## Private vault tests in memory only (no Docker)
+	yarn test:private:sim
 
 test-local: $(KEYS) $(TOKEN_KEYS) $(PRIV_KEYS) ## Devnet tests on a network that runs now (see env-up)
 	yarn test:local

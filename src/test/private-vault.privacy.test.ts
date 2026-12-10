@@ -134,7 +134,6 @@ describe('private vault privacy proof (Phase 7, devnet)', () => {
   const config = getConfig();
   if (config.networkId !== 'undeployed') throw new Error('private-vault.privacy.test.ts is for the local network only');
   const envConfig: EnvironmentConfiguration = { walletNetworkId: config.networkId, ...config };
-  const indexer = { http: config.indexer, ws: config.indexerWS };
 
   let depositor: MidnightWalletProvider;
   let payee: MidnightWalletProvider;
@@ -184,7 +183,7 @@ describe('private vault privacy proof (Phase 7, devnet)', () => {
 
   /** The current note of the vault, as wallet `w` finds it from the chain only. */
   const current = async (w: MidnightWalletProvider, p: VaultsProviders) => {
-    const found = (await findVaultsOnChain(p.publicDataProvider, indexer, vaultAddress, keys.get(w)!)) as ChainVault[];
+    const found = (await findVaultsOnChain(p.publicDataProvider, config.indexerWS, vaultAddress, keys.get(w)!)) as ChainVault[];
     expect(found).toHaveLength(1);
     const s = found[0]!.state;
     if (s.status !== 'open') throw new Error(`The vault is ${s.status}`);
@@ -202,7 +201,7 @@ describe('private vault privacy proof (Phase 7, devnet)', () => {
       ...collectPublicBytes(ledger, 'ledger'),
       { label: 'serialized contract state', bytes: state.serialize() },
     ];
-    const calls = await vaultCalls(indexer.ws, vaultAddress);
+    const calls = await vaultCalls(config.indexerWS, vaultAddress);
     const transcriptPool = calls.flatMap(transcriptsOf);
     const rawPool = calls.map((c) => ({ label: `raw ${c.entryPoint}@${c.height}`, bytes: c.raw }));
     return { ledger, ledgerPool, transcriptPool, rawPool, calls };

@@ -3,10 +3,12 @@
 // 1. Read the contract state from the indexer, and scan its inbox with the
 //    X25519 key of the party (scanInbox): this gives the first note of each
 //    vault for the party.
-// 2. Read the createVault calls of the contract from the indexer
-//    (subscription `contractActions`), and find the transaction that made the
-//    coin of each note. Its `zswapStartIndex` and the position of the coin
-//    give the coin `mt_index` (plan.md fact 16, contractCoinMtIndex).
+// 2. Read all calls of the contract from the indexer (subscription
+//    `contractActions`), with the zswap start and end index of each
+//    transaction, and find the createVault call that made the coin of each
+//    note. The start index and the position of the coin give the coin
+//    `mt_index` (plan.md fact 16, src/coin-index.ts). The scan asks for all
+//    calls, so it does not show the indexer which vault is of interest.
 //
 // 3. (Phase 6, plan.md 4.5) Follow each vault from its first note: when the
 //    nullifier of the note is spent, find the call that spent it. After a
@@ -18,7 +20,7 @@
 import { createClient } from 'graphql-ws';
 import { WebSocket } from 'ws';
 import { ContractState } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-runtime';
-import { Transaction, ZswapOutput, decodeShieldedCoinInfo } from '@midnight-ntwrk/midnight-js-protocol/v9';
+import { Transaction } from '@midnight-ntwrk/midnight-js-protocol/v9';
 import type { PublicDataProvider } from '@midnight-ntwrk/midnight-js-types';
 import {
   type EncryptionKeys,
@@ -30,20 +32,29 @@ import {
   privateVaultsPureCircuits,
   scanInbox,
 } from '../contracts/index.js';
-import { contractCoinMtIndex } from './test/coins.js';
+import { coinIndexInTx, contractCoinCommitment } from './coin-index.js';
 
 /**
  * A call of the vault contract, read from the indexer. `identifiers`: all
  * identifiers of the transaction (one for each intent).
  */
-export type VaultCall = { entryPoint: string; txId: string; identifiers: string[]; height: number; tx: unknown; raw: Uint8Array };
+export type VaultCall = {
+  entryPoint: string;
+  txId: string;
+  identifiers: string[];
+  height: number;
+  tx: unknown;
+  raw: Uint8Array;
+  /** The zswap start and end index of the transaction in the commitment tree. */
+  zswap: { start: number; end: number };
+};
 
 const ACTIONS = `subscription ($address: HexEncoded!) {
   contractActions(address: $address, offset: { height: 0 }) {
     __typename
     ... on ContractCall {
       entryPoint
-      transaction { hash block { height } ... on RegularTransaction { identifiers raw } }
+      transaction { hash block { height } ... on RegularTransaction { identifiers raw zswapStartIndex zswapEndIndex } }
     }
   }
 }`;
@@ -51,7 +62,7 @@ const ACTIONS = `subscription ($address: HexEncoded!) {
 type Action = {
   __typename: string;
   entryPoint?: string;
-  transaction?: { hash: string; block: { height: number }; identifiers?: string[]; raw?: string };
+  transaction?: { hash: string; block: { height: number }; identifiers?: string[]; raw?: string; zswapStartIndex?: number; zswapEndIndex?: number };
 };
 
 /**
@@ -83,6 +94,7 @@ export async function vaultCalls(indexerWs: string, contractAddress: string, idl
                 height: a.transaction.block.height,
                 tx: Transaction.deserialize('signature', 'proof', 'binding', raw),
                 raw,
+                zswap: { start: a.transaction.zswapStartIndex ?? -1, end: a.transaction.zswapEndIndex ?? -1 },
               });
             }
             clearTimeout(timer);
@@ -98,10 +110,6 @@ export async function vaultCalls(indexerWs: string, contractAddress: string, idl
   }
   return calls;
 }
-
-/** The commitment of a coin that the contract owns (hex), as in a transaction output. */
-const contractCoinCommitment = (note: FoundVault['note'], contractAddress: string): string =>
-  ZswapOutput.newContractOwned(decodeShieldedCoinInfo(note.coin), 0, contractAddress).commitment;
 
 /** True if the decoded transaction has an output with this commitment. */
 const hasOutput = (tx: unknown, commitment: string): boolean => {
@@ -191,13 +199,12 @@ export type VaultState =
  * Follows a vault from its first note to its current state, with only public
  * data. Throws if the chain does not agree with the calculated notes.
  */
-export async function followVault(
+export function followVault(
   ledger: ReturnType<typeof privateVaultsLedger>,
   calls: VaultCall[],
-  indexerHttp: string,
   contractAddress: string,
   first: { note: Note; coinIndex: bigint },
-): Promise<VaultState> {
+): VaultState {
   let note = first.note;
   let coinIndex = first.coinIndex;
   let claims = 0;
@@ -218,7 +225,7 @@ export async function followVault(
     if (ledger.notes.findPathForLeaf(commitment) === undefined) {
       throw new Error('The calculated next note is not in the note tree');
     }
-    coinIndex = await contractCoinMtIndex(indexerHttp, { txId: spender.txId, tx: spender.tx as never }, next.coin, contractAddress);
+    coinIndex = coinIndexInTx(spender.tx as never, spender.zswap, next.coin, contractAddress, spender.txId);
     note = next;
   }
 }
@@ -233,7 +240,7 @@ export type ChainVault = FoundVault & { firstCoinIndex: bigint; txIdentifiers: s
  */
 export async function findVaultsOnChain(
   publicDataProvider: PublicDataProvider,
-  indexer: { http: string; ws: string },
+  indexerWs: string,
   contractAddress: string,
   keys: EncryptionKeys,
 ): Promise<ChainVault[]> {
@@ -242,14 +249,14 @@ export async function findVaultsOnChain(
   const ledger = privateVaultsLedger(read.contractState.deserialize({ v9: ContractState }).data);
   const found = scanInbox(ledger, keys, contractAddress);
   if (found.length === 0) return [];
-  const calls = await vaultCalls(indexer.ws, contractAddress);
+  const calls = await vaultCalls(indexerWs, contractAddress);
   const out: ChainVault[] = [];
   for (const f of found) {
-    const commitment = contractCoinCommitment(f.note, contractAddress);
+    const commitment = contractCoinCommitment(f.note.coin, contractAddress);
     const call = calls.find((c) => c.entryPoint === 'createVault' && hasOutput(c.tx, commitment));
     if (call === undefined) throw new Error('No createVault transaction has the coin of a found note');
-    const firstCoinIndex = await contractCoinMtIndex(indexer.http, { txId: call.txId, tx: call.tx as never }, f.note.coin, contractAddress);
-    const state = await followVault(ledger, calls, indexer.http, contractAddress, { note: f.note, coinIndex: firstCoinIndex });
+    const firstCoinIndex = coinIndexInTx(call.tx as never, call.zswap, f.note.coin, contractAddress, call.txId);
+    const state = followVault(ledger, calls, contractAddress, { note: f.note, coinIndex: firstCoinIndex });
     out.push({ ...f, firstCoinIndex, txIdentifiers: call.identifiers, height: call.height, state });
   }
   return out;

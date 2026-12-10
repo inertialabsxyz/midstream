@@ -14,15 +14,13 @@
 import { randomBytes } from 'node:crypto';
 import {
   type ContractAddress,
-  decodeShieldedCoinInfo,
   encodeCoinPublicKey,
   encodeRawTokenType,
   encodeShieldedCoinInfo,
 } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-runtime';
-import { createShieldedCoinInfo, rawTokenType, Transaction, ZswapOutput } from '@midnight-ntwrk/midnight-js-protocol/v9';
-
-/** A coin as a circuit takes it: the Compact type `ShieldedCoinInfo`. */
-export type ShieldedCoinArg = { nonce: Uint8Array; color: Uint8Array; value: bigint };
+import { createShieldedCoinInfo, rawTokenType } from '@midnight-ntwrk/midnight-js-protocol/v9';
+import { type ShieldedCoinArg, type TxOutputs, coinIndexInTx } from '../coin-index.js';
+export type { ShieldedCoinArg };
 
 /** A token color in two forms: `hex` for the wallet, `bytes` for circuits. */
 export type TokenColor = { hex: string; bytes: Uint8Array };
@@ -92,10 +90,6 @@ export function freshCoin(color: TokenColor | string, value: bigint): ShieldedCo
   return encodeShieldedCoinInfo(createShieldedCoinInfo(colorHex(color), value));
 }
 
-/** The Zswap offers of a transaction. */
-type Offer = { outputs: readonly { commitment: string }[]; transients: readonly { commitment: string }[] };
-type WithOutputs = { guaranteedOffer?: Offer; fallibleOffer?: Map<number, Offer> };
-
 /**
  * The part of a finalized transaction that `contractCoinMtIndex` reads. In
  * midnight-js 5.0.0, `tx` is a handle (`LedgerTransaction`), and you read it
@@ -104,38 +98,15 @@ type WithOutputs = { guaranteedOffer?: Offer; fallibleOffer?: Map<number, Offer>
  */
 export interface TxWithOutputs {
   txId: string;
-  tx: WithOutputs | { deserialize(decoders: { v9: typeof Transaction }): unknown };
+  tx: TxOutputs;
 }
 
 /**
- * The coin commitments of a transaction, in the sequence that the ledger adds
- * them to the commitment tree: the guaranteed offer first, then the fallible
- * offers in ascending segment id. In each offer: the outputs, then the
- * transients (midnight-ledger spec/zswap.md, "Offers";
- * spec/transaction-format.md, section 4).
- *
- * midnight-js puts a coin in a fallible offer when the fallible part of the
- * call transcript claims it. A heavy transcript (for example, a Merkle tree
- * insert) gets a fallible part.
- */
-const treeCommitments = (tx: TxWithOutputs['tx']): string[] => {
-  const decoded = ('deserialize' in tx ? tx.deserialize({ v9: Transaction }) : tx) as WithOutputs;
-  const offers: Offer[] = [];
-  if (decoded.guaranteedOffer) offers.push(decoded.guaranteedOffer);
-  for (const [, offer] of [...(decoded.fallibleOffer ?? new Map<number, Offer>())].sort(([a], [b]) => a - b)) {
-    offers.push(offer);
-  }
-  return offers.flatMap((o) => [...o.outputs, ...(o.transients ?? [])].map((x) => x.commitment));
-};
-
-/**
  * The Zswap Merkle tree index (`mt_index`) of `coin`, a coin that `tx` made
- * for the contract at `contractAddress`. The commitments of a transaction go
- * into the tree in sequence from its `zswapStartIndex` (from the indexer).
- * Thus the index is that start plus the position of the coin in
- * `treeCommitments`. The position is found by commitment, because the change
- * output of the wallet can be first (plan.md fact 16). The function makes sure
- * that the number of commitments is `zswapEndIndex - zswapStartIndex`.
+ * for the contract at `contractAddress` (src/coin-index.ts). It asks the
+ * indexer for the zswap start and end index of this one transaction. The
+ * tests use it as an independent check of the chain scan, which gets these
+ * indexes from its subscription.
  *
  * Use it only for a transaction that succeeded entirely. If a fallible
  * segment fails, its commitments are not in the tree.
@@ -146,10 +117,6 @@ export async function contractCoinMtIndex(
   coin: ShieldedCoinArg,
   contractAddress: ContractAddress,
 ): Promise<bigint> {
-  const expected = ZswapOutput.newContractOwned(decodeShieldedCoinInfo(coin), 0, contractAddress).commitment;
-  const commitments = treeCommitments(tx.tx);
-  const position = commitments.indexOf(expected);
-  if (position < 0) throw new Error(`Transaction ${tx.txId} has no output for that coin to ${contractAddress}`);
   const query = `query ($id: HexEncoded!) { transactions(offset: { identifier: $id }) {
     ... on RegularTransaction { zswapStartIndex zswapEndIndex } } }`;
   const res = await fetch(indexerUri, {
@@ -166,10 +133,7 @@ export async function contractCoinMtIndex(
   const start = body.data?.transactions?.[0]?.zswapStartIndex;
   const end = body.data?.transactions?.[0]?.zswapEndIndex;
   if (start === undefined || end === undefined) throw new Error(`The indexer has no zswap index for tx ${tx.txId}`);
-  if (end - start !== commitments.length) {
-    throw new Error(`Tx ${tx.txId}: the indexer has ${end - start} commitments (${start} to ${end}), the transaction has ${commitments.length}`);
-  }
-  return BigInt(start + position);
+  return coinIndexInTx(tx.tx, { start, end }, coin, contractAddress, `Tx ${tx.txId}`);
 }
 
 /** The spendable balance of `color` in the wallet (0n if none). */

@@ -34,7 +34,11 @@ const logger = pino({
 });
 
 const STAR_PER_NIGHT = 1_000_000n;
-const NIGHT_PER_WALLET = BigInt(process.env['FUND_NIGHT'] ?? '1000') * STAR_PER_NIGHT;
+// DUST generation is proportional to the NIGHT held. 1,000 NIGHT makes about
+// 0.25 DUST in 30 s: too slow for `make test` on a new network, where the
+// private vault suite submits more than 25 transactions. 20,000 NIGHT makes
+// about 5 DUST in 30 s (measured 2026-12-10).
+const NIGHT_PER_WALLET = BigInt(process.env['FUND_NIGHT'] ?? '20000') * STAR_PER_NIGHT;
 const TIMEOUT_MS = Number(process.env['FUND_TIMEOUT_MS'] ?? 600_000);
 const SPECK_PER_DUST = 1_000_000_000_000_000n;
 const MIN_DUST = BigInt(process.env['FUND_MIN_DUST'] ?? String(2n * SPECK_PER_DUST));
