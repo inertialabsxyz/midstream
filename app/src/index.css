@@ -3,92 +3,155 @@
 /* The dark theme: the class "dark" on <html> (theme.ts sets it). */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * The Midstream palette. It starts from the logo green #ACF80B
+ * (OKLCH 0.895 0.235 129).
+ *
+ * "moss" is the neutral scale (backgrounds, borders, text). In the light
+ * theme it has a little of the hue of the logo (hue 118 to 138, chroma 0.004
+ * to 0.024). Thus it is gray, but it goes with the green. The dark theme
+ * (html.dark) is a cool slate, from the design get-paid-redesign.png:
+ * page #121416, cards #1A1C21, borders #2E3139, warning #37280D/#EFA01C.
+ *
+ * The brand roles:
+ *  brand             the fill of buttons and selected items (the logo green)
+ *  brand-hover       a button fill under the pointer
+ *  brand-ink         text on the brand fill (a deep green)
+ *  brand-text        links and small colored text. The logo green is too
+ *                    light on a light background, so it is a deep green there.
+ *  brand-ring        focus rings and the border of a selected field
+ *  brand-soft        a tint: the current page, a badge, a selected row
+ *  brand-soft-strong the "released" part of a progress bar
+ *
+ * Contrast (WCAG): all text is 4.5:1 or more on its background. Body text is
+ * 16:1 in both themes. Links: 6.1:1 (light), 13:1 (dark). Dark notices: the
+ * title 6.4:1 or more, the body text 11.7:1 or more.
+ */
 @theme {
   /* The word mark "Midstream". The font is in the app (no font server). */
   --font-brand: "Outfit", ui-sans-serif, system-ui, sans-serif;
+
+  --color-moss-50: #f8faf5;
+  --color-moss-100: #f1f3eb;
+  --color-moss-200: #e1e5da;
+  --color-moss-300: #cdd2c5;
+  --color-moss-400: #9ba193;
+  --color-moss-500: #6c7364;
+  --color-moss-600: #4e5548;
+  --color-moss-700: #3b4136;
+  --color-moss-800: #232820;
+  --color-moss-900: #161a14;
+  --color-moss-950: #080b07;
+
+  --color-brand: #acf80b;
+  --color-brand-hover: #a4ea2e;
+  --color-brand-ink: #121f05;
+  --color-brand-text: #3f680b;
+  --color-brand-ring: #518201;
+  --color-brand-soft: #e8f8c8;
+  --color-brand-soft-strong: #ccec93;
 }
 
-/* The page background. Light: #F8F7F2. Dark: black. */
+/* The page background, the cards and the header. Light: a pale green-white. Dark: slate. */
 :root {
-  --app-bg: #f8f7f2;
-  --app-surface: #ffffff;
+  --app-bg: #f5f7ec;
+  --app-surface: #fefefb;
+  --app-header: #fefefb;
   color-scheme: light;
 }
 html.dark {
-  --app-bg: #000000;
-  --app-surface: #111111;
+  --app-bg: #121416;
+  --app-surface: #1a1c21;
+  --app-header: #141619;
   color-scheme: dark;
+
+  --color-moss-50: #1d2025;
+  --color-moss-100: #23262c;
+  --color-moss-200: #2e3139;
+  --color-moss-300: #3a3e46;
+  --color-moss-400: #4f545d;
+  --color-moss-500: #9aa1ac;
+  --color-moss-600: #b4b9bf;
+  --color-moss-700: #cfd2d6;
+  --color-moss-800: #e4e6e9;
+  --color-moss-900: #f7f8f9;
+  --color-moss-950: #ffffff;
+
+  --color-brand: #acf80b;
+  --color-brand-hover: #c4ff5a;
+  --color-brand-ink: #121f05;
+  --color-brand-text: #acf80b;
+  --color-brand-ring: #acf80b;
+  /* The current page and selected rows: a neutral slate, with green text. */
+  --color-brand-soft: #262832;
+  --color-brand-soft-strong: #3d5214;
+
+  /*
+   * The notices and badges (sky, amber, rose, emerald): a dark tint (50) as
+   * the background and a strong border (200), as the warning of the design.
+   */
+  --color-amber-50: #37280d;
+  --color-amber-200: #efa01c;
+  --color-sky-50: #10243a;
+  --color-sky-200: #2e86d1;
+  --color-rose-50: #3a1518;
+  --color-rose-200: #e5484d;
+  --color-emerald-50: #0f2a1e;
+  --color-emerald-200: #23a26a;
 }
 body {
   background-color: var(--app-bg);
 }
 
-/*
- * The dark theme changes the colors, not the components. The components use
- * Tailwind classes such as text-stone-600 and bg-teal-50. In dark:
- *  - The stone (gray) scale is reversed: light grays become dark grays.
- *  - bg-white (cards, inputs) becomes the dark surface. text-white stays white.
- *  - The light tints of the other colors (50, 100, 200), which are
- *    backgrounds and borders, become dark tints.
- *  - The dark text of these colors (700 to 950) becomes light text.
- * The buttons (bg-teal-700, bg-rose-600) do not change.
- */
-html.dark {
-  --color-stone-50: oklch(14.7% 0.004 49.25);
-  --color-stone-100: oklch(21.6% 0.006 56.043);
-  --color-stone-200: oklch(26.8% 0.007 34.298);
-  --color-stone-300: oklch(37.4% 0.01 67.558);
-  --color-stone-400: oklch(44.4% 0.011 73.639);
-  --color-stone-500: oklch(65% 0.012 58);
-  --color-stone-600: oklch(74% 0.01 56.259);
-  --color-stone-700: oklch(86.9% 0.005 56.366);
-  --color-stone-800: oklch(92.3% 0.003 48.717);
-  --color-stone-900: oklch(97% 0.001 106.424);
-  --color-stone-950: oklch(98.5% 0.001 106.423);
-
-  --color-teal-50: oklch(25% 0.045 188);
-  --color-teal-200: oklch(34% 0.055 188);
-  --color-sky-50: oklch(24% 0.05 243);
-  --color-sky-200: oklch(39.1% 0.09 240.876);
-  --color-amber-50: oklch(24% 0.06 46);
-  --color-amber-200: oklch(41.4% 0.112 45.904);
-  --color-rose-50: oklch(24% 0.08 12);
-  --color-rose-200: oklch(41% 0.159 10.272);
-  --color-emerald-50: oklch(24% 0.045 170);
-  --color-emerald-200: oklch(37.8% 0.077 168.94);
-}
-
 @layer utilities {
-  .dark .bg-white {
+  /* Cards and inputs use bg-white: the surface color of the theme. */
+  html .bg-white {
     background-color: var(--app-surface);
   }
-  .dark .text-teal-700,
-  .dark .text-teal-800 {
-    color: var(--color-teal-300);
+  .app-header {
+    background-color: var(--app-header);
   }
+  /* The button in a notice: an outline in the color of the notice title. */
+  .notice-action {
+    border-color: color-mix(in srgb, currentColor 45%, transparent);
+  }
+  .notice-action:hover {
+    background-color: color-mix(in srgb, currentColor 10%, transparent);
+  }
+  /*
+   * Dark: the colored text of the notices and badges. 700 and 800: titles,
+   * icons and badges (bright). 950: the body text of a notice (pale).
+   */
   .dark .text-sky-700,
-  .dark .text-sky-800,
-  .dark .text-sky-950 {
-    /* Light sky (sky-200). Not the variable: the dark theme changes it. */
-    color: oklch(90.1% 0.058 230.902);
+  .dark .text-sky-800 {
+    color: #63b3ff;
   }
-  .dark .text-amber-800,
+  .dark .text-sky-950 {
+    color: #d9ebfb;
+  }
+  .dark .text-amber-800 {
+    color: #ffb511;
+  }
   .dark .text-amber-950 {
-    color: oklch(92.4% 0.12 95.746);
+    color: #f7e8bf;
   }
   .dark .text-rose-700,
-  .dark .text-rose-800,
+  .dark .text-rose-800 {
+    color: #ff7a7e;
+  }
   .dark .text-rose-950 {
-    color: var(--color-rose-300);
+    color: #fbdadb;
   }
-  .dark .text-emerald-800,
+  .dark .text-emerald-800 {
+    color: #4ade9a;
+  }
   .dark .text-emerald-950 {
-    color: var(--color-emerald-300);
+    color: #d5f3e5;
   }
-  /* Overlays stay dark (the stone scale is reversed). */
-  .dark .bg-stone-900\/30,
-  .dark .bg-stone-900\/40,
-  .dark .backdrop\:bg-stone-900\/40::backdrop {
+  /* Overlays stay dark (the moss scale is reversed in dark). */
+  .dark .bg-moss-900\/30,
+  .dark .bg-moss-900\/40,
+  .dark .backdrop\:bg-moss-900\/40::backdrop {
     background-color: rgb(0 0 0 / 0.6);
   }
   .dark .ring-black\/10 {

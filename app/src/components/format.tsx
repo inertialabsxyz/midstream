@@ -25,7 +25,7 @@ export function Token({ colorHex, showName = false }: { colorHex: string; showNa
     <span className="inline-flex items-center gap-1.5" title={t ? `${t.name} (${colorHex})` : colorHex}>
       <TokenDot colorHex={colorHex} />
       {label(colorHex)}
-      {showName && t && <span className="text-stone-500">{t.name}</span>}
+      {showName && t && <span className="text-moss-500">{t.name}</span>}
     </span>
   );
 }

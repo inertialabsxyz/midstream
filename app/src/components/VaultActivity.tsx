@@ -35,18 +35,18 @@ function useEventText() {
   };
 }
 
-const DOT: Record<VaultEvent['kind'], string> = { create: 'bg-sky-500', claim: 'bg-teal-600', cancel: 'bg-stone-400' };
+const DOT: Record<VaultEvent['kind'], string> = { create: 'bg-sky-500', claim: 'bg-brand-text', cancel: 'bg-moss-400' };
 
 /** The activity of one vault (on its card). */
 export function VaultActivity({ v }: { v: VaultView }) {
   const text = useEventText();
   return (
-    <ol className="mt-3 space-y-2 border-l border-stone-200 pl-4">
+    <ol className="mt-3 space-y-2 border-l border-moss-200 pl-4">
       {v.history.map((e) => (
         <li key={`${e.kind}-${e.txId}`} className="relative text-sm">
           <span className={`absolute -left-[1.3rem] top-1.5 h-2 w-2 rounded-full ${DOT[e.kind]}`} />
           <p>{text({ v, e })}</p>
-          <p className="text-xs text-stone-500">
+          <p className="text-xs text-moss-500">
             {when(e.timeMs)} · block {e.height} · <Mono className="text-xs">{e.txId.slice(0, 10)}…</Mono>
           </p>
         </li>
@@ -63,16 +63,16 @@ export function AllActivity({ vaults, limit = 20 }: { vaults: VaultView[]; limit
     .flatMap((v) => v.history.map((e) => ({ v, e })))
     .sort((a, b) => b.e.height - a.e.height || (b.e.timeMs ?? 0) - (a.e.timeMs ?? 0))
     .slice(0, limit);
-  if (items.length === 0) return <p className="text-sm text-stone-500">No vault activity yet.</p>;
+  if (items.length === 0) return <p className="text-sm text-moss-500">No vault activity yet.</p>;
   return (
-    <ul className="divide-y divide-stone-100">
+    <ul className="divide-y divide-moss-100">
       {items.map((it) => (
         <li key={`${it.e.kind}-${it.e.txId}-${it.v.id}`} className="flex items-start justify-between gap-3 py-2.5">
           <div className="flex items-start gap-2.5">
             <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${DOT[it.e.kind]}`} />
             <div>
               <p className="text-sm">{text(it)}</p>
-              <p className="text-xs text-stone-500">
+              <p className="text-xs text-moss-500">
                 {vaultTitle(it.v, labels) ? `${vaultTitle(it.v, labels)} · ` : ''}
                 {when(it.e.timeMs)}
               </p>

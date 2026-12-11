@@ -17,7 +17,7 @@ export function QrCode({ text, size = 220, label }: { text: string; size?: numbe
   return (
     <svg role="img" aria-label={label} width={size} height={size} viewBox={`0 0 ${n} ${n}`} shapeRendering="crispEdges" className="rounded-lg bg-white">
       <rect width={n} height={n} fill="#fff" />
-      <path d={d} fill="#1c1917" />
+      <path d={d} fill="#161a14" />
     </svg>
   );
 }

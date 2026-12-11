@@ -131,8 +131,8 @@ An operator can also give default token names with `VITE_TOKEN_LIST`.
 | `src/midnight/vault-group.ts` | Several payees: make the vaults of a group, and group them in the list |
 | `src/midnight/vault-labels.ts` | The user's own names for vaults (encrypted store) |
 | `src/midnight/pay-link.ts` | The payment link: make, read, keep for the tab |
-| `src/theme.ts`, `src/index.css` | Light theme (#F8F7F2) and dark theme (black): system, light or dark, in localStorage |
-| `src/components/Brand.tsx` | The logo (`public/midstream-icon-dark-midstream-icon-dark.svg`), the word mark (Outfit Medium, `@fontsource/outfit`, no font server) and the theme button |
+| `src/theme.ts`, `src/index.css` | The palette (from the logo green #ACF80B: a green-gray "moss" scale and the brand roles), light theme (#F5F7EC) and dark theme (slate, #121416): system, light or dark, in localStorage |
+| `src/components/Brand.tsx` | The logo (light theme: `public/midstream-icon-light.svg`, deep green; dark theme: `public/midstream-icon-dark-midstream-icon-dark.svg`, green), the word mark (Outfit Medium, `@fontsource/outfit`, no font server) and the theme button |
 | `src/components/QrCode.tsx` | QR code as SVG (`qrcode-generator`) |
 | `src/components/WalletPanel.tsx` | The wallet button and panel |
 | `src/components/VaultActivity.tsx` | The activity of one vault, and of all vaults |

@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react';
 import type { InitialAPI } from '@midnightntwrk/dapp-connector-api';
 import { AppStateProvider, useApp } from './app-state';
-import { Button, Card, Field, Input, Notice, Select } from './components/ui';
+import { Button, Card, Field, Input, Notice, NoticeAction, Select } from './components/ui';
 import { useTask } from './components/task';
 import { shortKey } from './components/format';
 import { loadNoteKeys, type NoteKeys } from './midnight/note-key';
@@ -68,7 +68,7 @@ const Brand = () => (
     <h1 className="text-4xl">
       <Wordmark />
     </h1>
-    <p className="mt-2 text-stone-600">Private payments that release a little at a time.</p>
+    <p className="mt-2 text-moss-600">Private payments that release a little at a time.</p>
   </div>
 );
 
@@ -110,11 +110,11 @@ function Welcome({ onConnected }: { onConnected: (s: Session) => void }) {
           and the dates before anything is sent.
         </Notice>
       )}
-      <div className="space-y-3 text-sm text-stone-700">
+      <div className="space-y-3 text-sm text-moss-700">
         <Step n={1}>A payer locks tokens in a vault for a payee.</Step>
         <Step n={2}>The tokens release steadily between a start date and an end date.</Step>
         <Step n={3}>The payee takes what is released at any time. The payer or the payee can stop the vault at any time.</Step>
-        <p className="text-stone-500">Amounts, parties and dates stay private: only you and the other party can see them.</p>
+        <p className="text-moss-500">Amounts, parties and dates stay private: only you and the other party can see them.</p>
       </div>
       {wallets.length === 0 ? (
         <Notice kind="warn" title="No wallet found">
@@ -137,7 +137,7 @@ function Welcome({ onConnected }: { onConnected: (s: Session) => void }) {
         Connect wallet
       </Button>
       <div>
-        <button className="text-sm text-stone-500 underline-offset-2 hover:underline" onClick={() => setAdvanced((a) => !a)}>
+        <button className="text-sm text-moss-500 underline-offset-2 hover:underline" onClick={() => setAdvanced((a) => !a)}>
           {advanced ? 'Hide network' : `Network: ${NETWORKS.find((n) => n.id === networkId)?.label ?? networkId}`}
         </button>
         {advanced && (
@@ -161,7 +161,7 @@ function Welcome({ onConnected }: { onConnected: (s: Session) => void }) {
 
 const Step = ({ n, children }: { n: number; children: React.ReactNode }) => (
   <p className="flex gap-3">
-    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-50 text-xs font-semibold text-teal-800">{n}</span>
+    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand-text">{n}</span>
     <span>{children}</span>
   </p>
 );
@@ -194,7 +194,7 @@ function Unlock({
     <Card className="space-y-5">
       <div>
         <h2 className="text-lg font-semibold">{isNew ? 'Protect this browser' : 'Welcome back'}</h2>
-        <p className="mt-1 text-sm text-stone-600">
+        <p className="mt-1 text-sm text-moss-600">
           {isNew
             ? 'Your passphrase makes the key that finds your private vaults, and it protects the data in this browser. Use 16 or more characters, with letters, digits and symbols. Used Midstream before with this wallet? Type the same passphrase: it finds your vaults again.'
             : 'Type your passphrase to open your vaults.'}
@@ -232,7 +232,7 @@ function Unlock({
         </Button>
       </form>
       {task.view}
-      <p className="text-center text-xs text-stone-500">
+      <p className="text-center text-xs text-moss-500">
         Wallet account {shortKey(connected.coinPublicKey)} ·{' '}
         <button className="underline-offset-2 hover:underline" onClick={onBack}>
           Use a different wallet
@@ -272,7 +272,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
   const { contractAddress } = useApp();
   return (
     <div className="min-h-screen">
-      <header className="border-b border-stone-200 bg-white">
+      <header className="app-header border-b border-moss-200">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-3">
           <div className="flex items-center gap-6">
             <button className="flex items-center gap-2" onClick={() => go('vaults')}>
@@ -284,7 +284,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
                 <button
                   key={p.id}
                   aria-current={page === p.id ? 'page' : undefined}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-medium ${page === p.id ? 'bg-teal-50 text-teal-800' : 'text-stone-600 hover:text-stone-900'}`}
+                  className={`rounded-lg px-3 py-1.5 text-sm font-medium ${page === p.id ? 'bg-brand-soft text-brand-text' : 'text-moss-600 hover:text-moss-900'}`}
                   onClick={() => go(p.id)}
                 >
                   {p.label}
@@ -305,14 +305,11 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
         <RecoveryReminder onOpen={() => go('settings')} />
         {/* The payment address does not depend on the contract: Get paid and Settings work without it. */}
         {!contractAddress && (page === 'vaults' || page === 'new') ? (
-          <Notice kind="warn" title="Almost ready">
+          <Notice kind="warn" title="Almost ready" action={<NoticeAction onClick={() => go('settings')}>Open Settings</NoticeAction>}>
             <p>Add the address of the vault contract in Settings. Your provider gives you this address.</p>
             {page === 'new' && readPayLink() && (
               <p className="mt-1">The payment link is kept: open New vault again after you set the contract.</p>
             )}
-            <Button size="sm" className="mt-2" onClick={() => go('settings')}>
-              Open Settings
-            </Button>
           </Notice>
         ) : (
           <>
@@ -332,14 +329,11 @@ function RecoveryReminder({ onOpen }: { onOpen: () => void }) {
   const { backedUp, noteKeys } = useApp();
   if (backedUp || noteKeys.extra.length === 0) return null;
   return (
-    <Notice kind="warn" title="Download your recovery key">
+    <Notice kind="warn" title="Download your recovery key" action={<NoticeAction onClick={onOpen}>Get the recovery key</NoticeAction>}>
       <p>
         Some of your vaults are found with an older key that is only in this browser. Your passphrase cannot make this key again.
         If you lose the browser data, you cannot find these vaults again.
       </p>
-      <Button size="sm" className="mt-2" onClick={onOpen}>
-        Get the recovery key
-      </Button>
     </Notice>
   );
 }

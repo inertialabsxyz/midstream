@@ -252,9 +252,9 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
           )}
 
           <fieldset>
-            <legend className="mb-1.5 flex w-full items-center justify-between text-sm font-medium text-stone-800">
+            <legend className="mb-1.5 flex w-full items-center justify-between text-sm font-medium text-moss-800">
               Token
-              <button type="button" className="text-sm font-normal text-teal-800 hover:underline" onClick={() => void reload()}>
+              <button type="button" className="text-sm font-normal text-brand-text hover:underline" onClick={() => void reload()}>
                 {loading ? <Spinner /> : 'Reload'}
               </button>
             </legend>
@@ -266,13 +266,13 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
               {tokens?.map((t) => (
                 <div
                   key={t.colorHex}
-                  className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${colorHex === t.colorHex ? 'border-teal-600 bg-teal-50/50 ring-2 ring-teal-600/20' : 'border-stone-300 hover:bg-stone-50'}`}
+                  className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${colorHex === t.colorHex ? 'border-brand-ring bg-brand-soft/50 ring-2 ring-brand-ring/30' : 'border-moss-300 hover:bg-moss-50'}`}
                 >
                   <label className="flex flex-1 cursor-pointer items-center gap-3">
                     <input
                       type="radio"
                       name="token"
-                      className="accent-teal-700"
+                      className="accent-brand-text"
                       checked={colorHex === t.colorHex}
                       onChange={() => {
                         setColorHex(t.colorHex);
@@ -281,28 +281,28 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
                     />
                     <Token colorHex={t.colorHex} showName />
                   </label>
-                  <span className="text-sm text-stone-600">{fmt(t.colorHex, t.balance)} available</span>
-                  <button type="button" className="text-sm text-teal-800 hover:underline" onClick={() => setEditing(t.colorHex)}>
+                  <span className="text-sm text-moss-600">{fmt(t.colorHex, t.balance)} available</span>
+                  <button type="button" className="text-sm text-brand-text hover:underline" onClick={() => setEditing(t.colorHex)}>
                     {info(t.colorHex) ? 'Edit name' : 'Name it'}
                   </button>
                 </div>
               ))}
             </div>
             {tokens?.some((t) => !info(t.colorHex)) && (
-              <p className="mt-2 text-sm text-stone-500">A token without a name shows in its smallest unit. Name it to show its symbol and decimals.</p>
+              <p className="mt-2 text-sm text-moss-500">A token without a name shows in its smallest unit. Name it to show its symbol and decimals.</p>
             )}
           </fieldset>
 
           <fieldset className="space-y-4">
-            <legend className="mb-1.5 text-sm font-medium text-stone-800">{several ? `Payees (${rows.length})` : 'Payee'}</legend>
+            <legend className="mb-1.5 text-sm font-medium text-moss-800">{several ? `Payees (${rows.length})` : 'Payee'}</legend>
             {rows.map((r, i) => (
-              <div key={r.key} className={several ? 'space-y-3 rounded-xl border border-stone-200 p-4' : 'space-y-3'}>
+              <div key={r.key} className={several ? 'space-y-3 rounded-xl border border-moss-200 p-4' : 'space-y-3'}>
                 {several && (
                   <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium text-stone-700">Payee {i + 1}</span>
+                    <span className="text-sm font-medium text-moss-700">Payee {i + 1}</span>
                     <button
                       type="button"
-                      className="text-sm text-teal-800 hover:underline disabled:opacity-50"
+                      className="text-sm text-brand-text hover:underline disabled:opacity-50"
                       disabled={task.busy}
                       onClick={() => removeRow(r.key)}
                     >
@@ -354,12 +354,12 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
               </div>
             ))}
             {!groupTimes && rows.length < MAX_PAYEES && (
-              <button type="button" className="text-sm font-medium text-teal-800 hover:underline" disabled={task.busy} onClick={addRow}>
+              <button type="button" className="text-sm font-medium text-brand-text hover:underline" disabled={task.busy} onClick={addRow}>
                 + Add another payee
               </button>
             )}
             {several && (
-              <p className="text-sm text-stone-500">
+              <p className="text-sm text-moss-500">
                 The app makes one vault for each payee, with the same token, period and name. You approve one transaction for each
                 payee. Each payee sees only their own vault.
               </p>
@@ -384,15 +384,15 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
 
           {groupTimes ? (
             <div>
-              <p className="mb-1.5 text-sm font-medium text-stone-800">Period</p>
-              <p className="text-sm text-stone-700">
+              <p className="mb-1.5 text-sm font-medium text-moss-800">Period</p>
+              <p className="text-sm text-moss-700">
                 {dateTime(groupTimes.start)} → {dateTime(groupTimes.end)} (the same as the vaults that are made)
               </p>
             </div>
           ) : (
             <>
             <fieldset className="space-y-3">
-              <legend className="mb-1.5 text-sm font-medium text-stone-800">Start</legend>
+              <legend className="mb-1.5 text-sm font-medium text-moss-800">Start</legend>
               <div className="flex gap-2">
                 <Choice active={startNow} onClick={() => setStartNow(true)}>
                   Now
@@ -405,7 +405,7 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
             </fieldset>
 
             <fieldset className="space-y-3">
-              <legend className="mb-1.5 text-sm font-medium text-stone-800">Release over</legend>
+              <legend className="mb-1.5 text-sm font-medium text-moss-800">Release over</legend>
               <div className="flex flex-wrap gap-2">
                 {PRESETS.map((p) => (
                   <Choice key={p.id} active={length.kind === 'preset' && length.id === p.id} onClick={() => setLength({ kind: 'preset', id: p.id })}>
@@ -446,7 +446,7 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
         <div className="space-y-4">
           <Card className="lg:sticky lg:top-6">
             <h2 className="mb-3 font-semibold">Summary</h2>
-            <dl className="divide-y divide-stone-100">
+            <dl className="divide-y divide-moss-100">
               {name.trim() && !nameProblem && <Row label="Name">{checkVaultName(name)}</Row>}
               {several && <Row label="Payees">{rows.length}</Row>}
               <Row label={several ? 'Total' : 'Amount'}>{plan.total > 0n && token ? fmtWithSymbol(token.colorHex, plan.total) : '—'}</Row>
@@ -468,19 +468,19 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
                 </>
               )}
             </dl>
-            <p className="mt-4 text-sm text-stone-600">
+            <p className="mt-4 text-sm text-moss-600">
               {several
                 ? 'You or a payee can stop a vault at any time. Then that payee keeps what is released, and you get back the rest. The other vaults do not change.'
                 : 'You or the payee can stop the vault at any time. Then the payee keeps what is released, and you get back the rest.'}
             </p>
             <label className="mt-4 flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-0.5 accent-teal-700" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
+              <input type="checkbox" className="mt-0.5 accent-brand-text" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
               <span>{several ? 'I checked the payment address of each payee.' : 'I checked the payment address of the payee.'}</span>
             </label>
             <Button size="lg" className="mt-4 w-full" busy={task.busy} disabled={!!plan.problem || !reviewed} onClick={() => void create()}>
               {several ? `Lock tokens (${rows.length} transactions)` : 'Lock tokens'}
             </Button>
-            {plan.problem && !task.busy && <p className="mt-2 text-sm text-stone-500">{plan.problem}</p>}
+            {plan.problem && !task.busy && <p className="mt-2 text-sm text-moss-500">{plan.problem}</p>}
             <div className="mt-4 space-y-2">{task.view}</div>
           </Card>
         </div>
@@ -495,7 +495,7 @@ const Choice = ({ active, onClick, children }: { active: boolean; onClick: () =>
     type="button"
     aria-pressed={active}
     onClick={onClick}
-    className={`rounded-xl border px-3.5 py-2 text-sm font-medium ${active ? 'border-teal-700 bg-teal-700 text-white' : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'}`}
+    className={`rounded-xl border px-3.5 py-2 text-sm font-medium ${active ? 'border-brand bg-brand text-brand-ink' : 'border-moss-300 bg-white text-moss-700 hover:bg-moss-50'}`}
   >
     {children}
   </button>

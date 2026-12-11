@@ -91,7 +91,7 @@ export function VaultsPage({ onNew, onReceive }: { onNew: () => void; onReceive:
                 key={id}
                 role="tab"
                 aria-selected={filter === id}
-                className={`rounded-full border px-3.5 py-1.5 text-sm font-medium ${filter === id ? 'border-teal-700 bg-teal-700 text-white' : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'}`}
+                className={`rounded-full border px-3.5 py-1.5 text-sm font-medium ${filter === id ? 'border-brand bg-brand text-brand-ink' : 'border-moss-300 bg-white text-moss-700 hover:bg-moss-50'}`}
                 onClick={() => setFilter(id)}
               >
                 {label} <span className="opacity-70">{counts[id]}</span>
@@ -107,7 +107,7 @@ export function VaultsPage({ onNew, onReceive }: { onNew: () => void; onReceive:
               ),
             )}
           </div>
-          {shown.length === 0 && <p className="text-stone-500">No vaults in this list.</p>}
+          {shown.length === 0 && <p className="text-moss-500">No vaults in this list.</p>}
         </>
       )}
     </>
@@ -123,17 +123,17 @@ function GroupBox({ name, vaults, now }: { name: string; vaults: VaultView[]; no
   const taken = vaults.reduce((a, v) => a + v.claimed, 0n);
   const active = vaults.filter((v) => v.open).length;
   return (
-    <section className="rounded-2xl border border-stone-200 bg-stone-50/60 p-4 md:col-span-2" aria-label={`Group ${name}`}>
+    <section className="rounded-2xl border border-moss-200 bg-moss-50/60 p-4 md:col-span-2" aria-label={`Group ${name}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm text-stone-500">You pay · group of {vaults.length} payees</p>
+          <p className="text-sm text-moss-500">You pay · group of {vaults.length} payees</p>
           <p className="break-words text-lg font-semibold">{name}</p>
-          <p className="text-sm text-stone-600">
+          <p className="text-sm text-moss-600">
             {fmtWithSymbol(first.colorHex, total)} in total · taken {fmtWithSymbol(first.colorHex, taken)} · {active} of {vaults.length}{' '}
             open · {first.end - first.start < 2n * 86_400n ? `${dateTime(first.start)} → ${dateTime(first.end)}` : `${date(first.start)} → ${date(first.end)}`}
           </p>
         </div>
-        <button className="text-sm text-teal-800 hover:underline" aria-expanded={open} onClick={() => setOpen((x) => !x)}>
+        <button className="text-sm text-brand-text hover:underline" aria-expanded={open} onClick={() => setOpen((x) => !x)}>
           {open ? 'Hide the vaults' : 'Show the vaults'}
         </button>
       </div>
@@ -152,7 +152,7 @@ function LoadingCards() {
   return (
     <div className="grid gap-4 md:grid-cols-2" aria-label="Loading the vaults">
       {[0, 1].map((i) => (
-        <div key={i} className="h-56 animate-pulse rounded-2xl border border-stone-200 bg-white" />
+        <div key={i} className="h-56 animate-pulse rounded-2xl border border-moss-200 bg-white" />
       ))}
     </div>
   );
@@ -163,14 +163,14 @@ function EmptyState({ onNew, onReceive }: { onNew: () => void; onReceive: () => 
     <div className="grid gap-4 md:grid-cols-2">
       <Card>
         <h2 className="text-lg font-semibold">Pay someone over time</h2>
-        <p className="mt-1 text-stone-600">Lock tokens in a vault. They release to the payee steadily until the end date.</p>
+        <p className="mt-1 text-moss-600">Lock tokens in a vault. They release to the payee steadily until the end date.</p>
         <Button className="mt-4" onClick={onNew}>
           Make a vault
         </Button>
       </Card>
       <Card>
         <h2 className="text-lg font-semibold">Get paid</h2>
-        <p className="mt-1 text-stone-600">Give your payment address to the payer. Their vault shows here when they make it.</p>
+        <p className="mt-1 text-moss-600">Give your payment address to the payer. Their vault shows here when they make it.</p>
         <Button variant="secondary" className="mt-4" onClick={onReceive}>
           Show my payment address
         </Button>
@@ -179,12 +179,12 @@ function EmptyState({ onNew, onReceive }: { onNew: () => void; onReceive: () => 
   );
 }
 
-const STATUS: Record<Status, { label: string; tone: 'teal' | 'sky' | 'amber' | 'stone' | 'rose' | 'emerald' }> = {
+const STATUS: Record<Status, { label: string; tone: 'brand' | 'sky' | 'amber' | 'neutral' | 'rose' | 'emerald' }> = {
   scheduled: { label: 'Not started', tone: 'sky' },
-  active: { label: 'Releasing', tone: 'teal' },
+  active: { label: 'Releasing', tone: 'brand' },
   ended: { label: 'Fully released', tone: 'amber' },
   complete: { label: 'Paid out', tone: 'emerald' },
-  cancelled: { label: 'Stopped', tone: 'stone' },
+  cancelled: { label: 'Stopped', tone: 'neutral' },
 };
 
 function roleText(v: VaultView): string {
@@ -233,11 +233,11 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
     <Card className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm text-stone-500">{v.role === 'depositor' ? 'You pay' : v.role === 'payee' ? 'You receive' : 'Vault'}</p>
+          <p className="text-sm text-moss-500">{v.role === 'depositor' ? 'You pay' : v.role === 'payee' ? 'You receive' : 'Vault'}</p>
           {title ? (
             <>
               <p className="break-words font-medium">{title}</p>
-              <p className="text-sm text-stone-600">{roleText(v)}</p>
+              <p className="text-sm text-moss-600">{roleText(v)}</p>
             </>
           ) : (
             <p className="font-medium">{roleText(v)}</p>
@@ -248,7 +248,7 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
 
       <div>
         <p className="text-2xl font-semibold tracking-tight">{fmt(v.colorHex, v.total)}</p>
-        <p className="text-sm text-stone-600">
+        <p className="text-sm text-moss-600">
           <Token colorHex={v.colorHex} /> · {rateText(v.colorHex, v.total, v.start, v.end)}
         </p>
       </div>
@@ -256,33 +256,33 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
       {v.open && (
         <div>
           <div
-            className="relative h-2.5 overflow-hidden rounded-full bg-stone-100"
+            className="relative h-2.5 overflow-hidden rounded-full bg-moss-100"
             role="progressbar"
             aria-valuenow={pct(released)}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-label="Released"
           >
-            <div className="absolute inset-y-0 left-0 bg-teal-200" style={{ width: `${pct(released)}%` }} />
-            <div className="absolute inset-y-0 left-0 bg-teal-700" style={{ width: `${pct(claimed)}%` }} />
+            <div className="absolute inset-y-0 left-0 bg-brand-soft-strong" style={{ width: `${pct(released)}%` }} />
+            <div className="absolute inset-y-0 left-0 bg-brand" style={{ width: `${pct(claimed)}%` }} />
           </div>
-          <div className="mt-1.5 flex justify-between text-xs text-stone-500">
+          <div className="mt-1.5 flex justify-between text-xs text-moss-500">
             <span>
-              <span className="mr-1 inline-block h-2 w-2 rounded-full bg-teal-700" />
+              <span className="mr-1 inline-block h-2 w-2 rounded-full bg-brand" />
               Taken {fmt(v.colorHex, claimed)}
             </span>
             <span>
-              <span className="mr-1 inline-block h-2 w-2 rounded-full bg-teal-200" />
+              <span className="mr-1 inline-block h-2 w-2 rounded-full bg-brand-soft-strong" />
               Released ≈ {fmt(v.colorHex, released)}
             </span>
           </div>
         </div>
       )}
 
-      <dl className="divide-y divide-stone-100 border-y border-stone-100">
+      <dl className="divide-y divide-moss-100 border-y border-moss-100">
         {v.open && (
           <Row label={isPayee ? 'You can take now' : 'Payee can take now'}>
-            <span className="text-teal-800">≈ {money(due)}</span>
+            <span className="text-brand-text">≈ {money(due)}</span>
           </Row>
         )}
         <Row label="Period">
@@ -302,10 +302,10 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
       </dl>
       <div>
         <div className="flex gap-4">
-          <button className="text-sm text-teal-800 hover:underline" aria-expanded={showActivity} onClick={() => setShowActivity((x) => !x)}>
+          <button className="text-sm text-brand-text hover:underline" aria-expanded={showActivity} onClick={() => setShowActivity((x) => !x)}>
             {showActivity ? 'Hide activity' : `Activity (${v.history.length})`}
           </button>
-          <button className="text-sm text-teal-800 hover:underline" onClick={() => setRenaming(true)}>
+          <button className="text-sm text-brand-text hover:underline" onClick={() => setRenaming(true)}>
             Rename
           </button>
         </div>
@@ -325,7 +325,7 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
         </div>
       )}
       {(blocked('claim') || blocked('cancel')) && v.open && (
-        <p className="text-xs text-stone-500">This vault was made with an older version. Use the developer app to stop it.</p>
+        <p className="text-xs text-moss-500">This vault was made with an older version. Use the developer app to stop it.</p>
       )}
       {task.view}
 
@@ -382,12 +382,12 @@ function LabelEditor({ v, open, onClose }: { v: VaultView; open: boolean; onClos
         }}
       >
         {v.name ? (
-          <p className="text-sm text-stone-700">
+          <p className="text-sm text-moss-700">
             {v.role === 'payee' ? 'Name from the payer' : 'Name in the vault (the payee sees it too)'}:{' '}
             <span className="font-medium">{v.name}</span>
           </p>
         ) : (
-          <p className="text-sm text-stone-700">This vault has no name from the payer.</p>
+          <p className="text-sm text-moss-700">This vault has no name from the payer.</p>
         )}
         <Field label="Your name for this vault" error={error} hint="Only you see it, in this browser. It is not on the chain.">
           <Input autoFocus value={text} placeholder={v.name || 'For example: Salary'} maxLength={VAULT_NAME_MAX} onChange={(e) => setText(e.target.value)} />
@@ -417,15 +417,15 @@ function CancelPreview({ v }: { v: VaultView }) {
   const { fmtWithSymbol } = useTokens();
   return (
     <div className="space-y-4">
-      <p className="text-stone-700">
+      <p className="text-moss-700">
         The vault closes now. The payee gets what is released and not yet taken. The payer gets back the rest. You cannot undo
         this.
       </p>
-      <dl className="rounded-xl bg-stone-50 px-4 py-2">
+      <dl className="rounded-xl bg-moss-50 px-4 py-2">
         <Row label={you('payee') ? 'To you (payee)' : 'To the payee'}>≈ {fmtWithSymbol(v.colorHex, toPayee)}</Row>
         <Row label={you('depositor') ? 'Back to you (payer)' : 'Back to the payer'}>≈ {fmtWithSymbol(v.colorHex, toDepositor)}</Row>
       </dl>
-      <p className="text-xs text-stone-500">
+      <p className="text-xs text-moss-500">
         Estimate at {dateTime(now)}. The amounts change a little each second while the vault releases.
       </p>
     </div>

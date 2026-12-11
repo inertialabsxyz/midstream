@@ -1,18 +1,20 @@
 // The logo and the word mark "Midstream" (Outfit Medium).
 //
-// The icon is lime (#ACF80B). On the light background (#F8F7F2) it has too
-// little contrast, so it is on a black tile in both themes.
+// The logo green (#ACF80B) is very light: on the light background it has a
+// contrast of only 1.2:1. Thus the light theme shows the mark in the deep
+// green of the palette (midstream-icon-light.svg, 14:1), and the dark theme
+// shows the green mark (midstream-icon-dark-…svg). CSS chooses the file, so
+// the mark is correct before the theme script of React runs.
 import { useTheme } from '../theme';
 
-const ICON = `${import.meta.env.BASE_URL}midstream-icon-dark-midstream-icon-dark.svg`;
+const ICON_DARK_THEME = `${import.meta.env.BASE_URL}midstream-icon-dark-midstream-icon-dark.svg`;
+const ICON_LIGHT_THEME = `${import.meta.env.BASE_URL}midstream-icon-light.svg`;
 
 export function Logo({ size = 32 }: { size?: number }) {
   return (
-    <span
-      className="inline-flex shrink-0 items-center justify-center rounded-xl bg-black"
-      style={{ width: size, height: size, padding: Math.round(size * 0.16) }}
-    >
-      <img src={ICON} alt="" width={size} height={size} className="h-full w-full" />
+    <span className="inline-flex shrink-0" style={{ width: size, height: size }}>
+      <img src={ICON_LIGHT_THEME} alt="" width={size} height={size} className="h-full w-full dark:hidden" />
+      <img src={ICON_DARK_THEME} alt="" width={size} height={size} className="hidden h-full w-full dark:block" />
     </span>
   );
 }
@@ -28,7 +30,7 @@ export function ThemeButton() {
   return (
     <button
       type="button"
-      className="flex h-8 w-8 items-center justify-center rounded-xl border border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+      className="flex h-8 w-8 items-center justify-center rounded-xl border border-moss-300 bg-white text-moss-700 hover:bg-moss-50"
       aria-label={label}
       title={label}
       onClick={() => setChoice(dark ? 'light' : 'dark')}

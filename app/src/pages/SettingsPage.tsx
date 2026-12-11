@@ -46,7 +46,7 @@ function Appearance() {
             key={id}
             role="radio"
             aria-checked={choice === id}
-            className={`rounded-xl border px-3.5 py-2 text-sm font-medium ${choice === id ? 'border-teal-700 bg-teal-700 text-white' : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'}`}
+            className={`rounded-xl border px-3.5 py-2 text-sm font-medium ${choice === id ? 'border-brand bg-brand text-brand-ink' : 'border-moss-300 bg-white text-moss-700 hover:bg-moss-50'}`}
             onClick={() => setChoice(id)}
           >
             {label}
@@ -61,7 +61,7 @@ const Section = ({ title, description, children }: { title: string; description?
   <Card className="grid gap-6 md:grid-cols-[16rem_1fr]">
     <div>
       <h2 className="font-semibold">{title}</h2>
-      {description && <p className="mt-1 text-sm text-stone-600">{description}</p>}
+      {description && <p className="mt-1 text-sm text-moss-600">{description}</p>}
     </div>
     <div className="space-y-4">{children}</div>
   </Card>
@@ -118,15 +118,15 @@ function TokenNames() {
       title="Token names"
       description="A shielded token has no name on chain. Give each token a name, a symbol and its decimals. The names are kept in this browser."
     >
-      {colors.length === 0 && <p className="text-sm text-stone-500">No tokens yet.</p>}
-      <ul className="divide-y divide-stone-100">
+      {colors.length === 0 && <p className="text-sm text-moss-500">No tokens yet.</p>}
+      <ul className="divide-y divide-moss-100">
         {colors.map((c) => {
           const t = info(c);
           return (
             <li key={c} className="flex items-center justify-between gap-3 py-2.5">
               <span className="flex flex-col">
                 <Token colorHex={c} showName />
-                <span className="text-xs text-stone-500">{t ? `${t.decimals} decimals` : 'No name'}</span>
+                <span className="text-xs text-moss-500">{t ? `${t.decimals} decimals` : 'No name'}</span>
               </span>
               <Button variant="secondary" size="sm" onClick={() => setEditing(c)}>
                 {t ? 'Edit' : 'Name it'}
@@ -292,17 +292,17 @@ function ProofSettings() {
     >
       <div className="space-y-2 text-sm">
         <label className="flex items-start gap-2">
-          <input type="radio" className="mt-0.5 accent-teal-700" checked={mode === 'wallet'} onChange={() => setMode('wallet')} />
+          <input type="radio" className="mt-0.5 accent-brand-text" checked={mode === 'wallet'} onChange={() => setMode('wallet')} />
           <span>
             <span className="font-medium">My wallet makes the proofs</span>
-            <span className="block text-stone-500">Recommended. The wallet uses the proof server in its own settings.</span>
+            <span className="block text-moss-500">Recommended. The wallet uses the proof server in its own settings.</span>
           </span>
         </label>
         <label className="flex items-start gap-2">
-          <input type="radio" className="mt-0.5 accent-teal-700" checked={mode === 'local'} onChange={() => setMode('local')} />
+          <input type="radio" className="mt-0.5 accent-brand-text" checked={mode === 'local'} onChange={() => setMode('local')} />
           <span>
             <span className="font-medium">A proof server on my computer</span>
-            <span className="block text-stone-500">Do not use a public proof server: it would see your private data.</span>
+            <span className="block text-moss-500">Do not use a public proof server: it would see your private data.</span>
           </span>
         </label>
       </div>
@@ -322,14 +322,14 @@ function About() {
   const { session } = useApp();
   return (
     <Section title="Connection">
-      <dl className="divide-y divide-stone-100">
+      <dl className="divide-y divide-moss-100">
         <Row label="Network">{networkLabel(session.networkId)}</Row>
         <Row label="Wallet account">{shortKey(session.coinPublicKey)}</Row>
         <Row label="Indexer">
           <span className="break-all text-sm font-normal">{session.indexerUri}</span>
         </Row>
       </dl>
-      <p className="text-sm text-stone-500">To use a different network, change it in your wallet, then lock and connect again.</p>
+      <p className="text-sm text-moss-500">To use a different network, change it in your wallet, then lock and connect again.</p>
     </Section>
   );
 }

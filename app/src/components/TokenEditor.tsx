@@ -53,7 +53,7 @@ export function TokenEditor({ colorHex, sample, onClose }: { colorHex: string | 
             <Input className="font-mono text-sm" spellCheck={false} value={color} onChange={(e) => setColor(e.target.value)} />
           </Field>
         ) : (
-          <p className="flex items-center gap-2 text-sm text-stone-600">
+          <p className="flex items-center gap-2 text-sm text-moss-600">
             <TokenDot colorHex={color} />
             <Mono className="text-xs">{color}</Mono>
           </p>
