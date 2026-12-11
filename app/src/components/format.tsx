@@ -1,13 +1,12 @@
 // Formats for amounts, tokens and times.
 //
 // A shielded token has no name and no decimals on chain: only a color (a
-// 32-byte hash). Thus the app shows amounts in the smallest unit, and names a
-// token by the start of its color.
+// 32-byte hash). The names come from the token list (midnight/tokens.ts). A
+// token without a name shows as "Token 4f9a1c", in the smallest unit.
+import { useTokens } from '../app-state';
 
-/** "12,345" */
-export const amount = (v: bigint): string => v.toLocaleString();
-
-export const tokenName = (colorHex: string): string => `Token ${colorHex.slice(0, 6)}`;
+/** A count: "12,345". Not for token amounts: use useTokens().fmt. */
+export const count = (v: bigint | number): string => v.toLocaleString();
 
 /** A small color mark that is calculated from the token color, so that the user can see which token it is. */
 export const TokenDot = ({ colorHex }: { colorHex: string }) => (
@@ -18,12 +17,18 @@ export const TokenDot = ({ colorHex }: { colorHex: string }) => (
   />
 );
 
-export const Token = ({ colorHex }: { colorHex: string }) => (
-  <span className="inline-flex items-center gap-1.5" title={colorHex}>
-    <TokenDot colorHex={colorHex} />
-    {tokenName(colorHex)}
-  </span>
-);
+/** The token: its color mark and its symbol (or "Token 4f9a1c"). */
+export function Token({ colorHex, showName = false }: { colorHex: string; showName?: boolean }) {
+  const { info, label } = useTokens();
+  const t = info(colorHex);
+  return (
+    <span className="inline-flex items-center gap-1.5" title={t ? `${t.name} (${colorHex})` : colorHex}>
+      <TokenDot colorHex={colorHex} />
+      {label(colorHex)}
+      {showName && t && <span className="text-stone-500">{t.name}</span>}
+    </span>
+  );
+}
 
 export const date = (s: bigint): string =>
   new Date(Number(s) * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });

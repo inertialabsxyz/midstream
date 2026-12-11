@@ -8,10 +8,11 @@ for all three contracts is in `ui/`.
 
 | Page | Use |
 |---|---|
-| **Vaults** | See all the vaults of the user: as payee, as payer, or both. Each vault shows the amount, the token, the period, the status and an estimate of the amount that is due now. The payee can take what is due. The payer and the payee can stop the vault. |
-| **New vault** | The payer locks a shielded token for a payee. The token list shows the shielded tokens in the wallet. The period has presets (1 week to 1 year) or a date. |
+| **Vaults** | See all the vaults of the user: as payee, as payer, or both. Each vault shows the amount, the token, the period, the status and an estimate of the amount that is due now. The payee can take what is due. The payer and the payee can stop the vault. **Activity** on each card shows the create, the claims and the stop, with amounts and dates. |
+| **New vault** | The payer locks a shielded token for a payee. The token list shows the shielded tokens in the wallet. The period has presets (1 hour to 1 year), a custom length (a number of minutes, hours, days, weeks or months) or an end date. |
 | **Get paid** | The payee copies the payment address and gives it to the payer. This page does not need a contract address. |
-| **Settings** | The contract address (one for each network), the recovery key (download and restore), the proof mode, and the connection data. |
+| **Wallet** (header button) | NIGHT and DUST (with hints when fees cannot be paid), the shielded tokens with their names, and the vault activity of all vaults. |
+| **Settings** | The contract address (one for each network), the token names, the recovery key (download and restore), the proof mode, and the connection data. |
 
 The two ways to start:
 
@@ -44,6 +45,7 @@ Then:
 
 An operator can set the contract address at build time with
 `VITE_CONTRACT_ADDRESS` (see `.env.example`). The user can still change it.
+An operator can also give default token names with `VITE_TOKEN_LIST`.
 
 ## Notes
 
@@ -51,11 +53,17 @@ An operator can set the contract address at build time with
   computer. The contract uses the time that the claim gives, which is a
   little before the block time (`nowSeconds`, 30 s before the clock).
 - **Token names.** A shielded token has no name and no decimals on chain:
-  only a color (a 32-byte hash). The app shows amounts in the smallest unit,
-  and names a token by the start of its color.
-- **A stopped vault.** After a cancel, the app does not know the amount that
-  the payee got, because the cancel transaction does not show it. The card
-  shows "Stopped" without the amounts.
+  only a color (a 32-byte hash). The user gives each token a name, a symbol
+  and decimals (Settings, the New vault page or the wallet panel). The names
+  are in localStorage, one list for each network, over the optional operator
+  list `VITE_TOKEN_LIST`. A token without a name shows as "Token 4f9a1c", in
+  the smallest unit. The decimals change only the display and the input: the
+  amounts on chain are whole numbers in the smallest unit.
+- **Vault activity.** The wallet API cannot give it (`getTxHistory` gives
+  only hashes, and Lace does not implement it). The scan reads the vault
+  calls from the indexer with the block times, and calculates the amounts
+  from the notes. A stop shows the amount to the payee and the refund to the
+  payer: the scan calculates them from the time argument of the cancel.
 - **The recovery key** finds the vaults. Without it (and without the browser
   data), the user cannot find the vaults again, and the tokens stay locked.
   It does not give access to the tokens.
@@ -71,4 +79,8 @@ An operator can set the contract address at build time with
 | `src/pages/` | Vaults, New vault, Get paid, Settings |
 | `src/midnight/vault-view.ts` | The vault list for the pages: roles, status, due now, cancel split |
 | `src/midnight/settings.ts` | The settings in localStorage |
+| `src/midnight/tokens.ts` | Token names, decimal format and input |
+| `src/components/WalletPanel.tsx` | The wallet button and panel |
+| `src/components/VaultActivity.tsx` | The activity of one vault, and of all vaults |
+| `src/components/TokenEditor.tsx` | The dialog to name a token |
 | `src/midnight/` (other files) | Copies of the `ui/src/midnight/` modules, private vault only |

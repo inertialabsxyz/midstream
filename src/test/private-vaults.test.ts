@@ -628,8 +628,18 @@ describe('private vault, Phase 3 (devnet)', () => {
       expect(payeeAfter - payeeBefore).toEqual(due);
       expect(depositorAfter - depositorBefore).toEqual(refund);
       // The vault is closed for both parties.
-      expect((await follow(depositor, providers, first)).state.status).toBe('cancelled');
+      const closed = await follow(depositor, providers, first);
+      expect(closed.state.status).toBe('cancelled');
       expect((await follow(payee, payeeProviders, first)).state.status).toBe('cancelled');
+      // The history: one create, the claims (their sum is the claimed amount of
+      // the last note), and the cancel with the payouts that the wallets got.
+      const h = closed.state.history;
+      record(`${label}: history ${h.map((e) => `${e.kind}@${e.height}(${e.toPayee}/${e.toDepositor})`).join(' ')}`);
+      expect(h.map((e) => e.kind)).toEqual(['create', ...Array<string>(claims).fill('claim'), 'cancel']);
+      expect(h.filter((e) => e.kind === 'claim').reduce((a, e) => a + e.toPayee, 0n)).toEqual(s.note.claimed);
+      expect(h.at(-1)).toMatchObject({ toPayee: due, toDepositor: refund });
+      expect(h.every((e, i) => i === 0 || e.height >= h[i - 1]!.height)).toBe(true);
+      expect(h.every((e) => typeof e.timeMs === 'number' && e.timeMs > 0)).toBe(true);
     };
 
     it('the payee claims; the depositor calculates the new note, finds its nullifier state and mt_index, and cancels', async () => {

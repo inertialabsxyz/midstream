@@ -5,6 +5,9 @@
 // module joins them, and calculates the estimated amounts at a time.
 import type { Session } from './providers';
 import { type ChainVault, releasedAt } from './private-vault-api';
+import type { VaultEvent } from '../../../src/private-vault-scan.js';
+
+export type { VaultEvent };
 import { bytesToHex } from './common';
 
 export type Role = 'payee' | 'depositor' | 'both';
@@ -20,9 +23,15 @@ export type VaultView = {
   total: bigint;
   start: bigint;
   end: bigint;
-  /** The amount that the payee has already taken. Unknown after a cancel. */
-  claimed: bigint | undefined;
+  /** The amount that the payee got: the claims, and the payout of a cancel. */
+  claimed: bigint;
+  /** The amount that a cancel paid back to the depositor (0 if not cancelled). */
+  refunded: bigint;
   claims: number;
+  /** Created, claims and cancel, in chain order. */
+  history: VaultEvent[];
+  /** The block time of the create (milliseconds). */
+  createdMs: number | undefined;
   open: boolean;
   /** The other party: the coin public key (hex) of the payee or the depositor. */
   counterparty: string;
@@ -40,8 +49,9 @@ export function toViews(session: Session, found: ChainVault[]): VaultView[] {
     }
     const first = v.note;
     const open = v.state.status === 'open';
-    const claimed =
-      v.state.status === 'open' ? v.state.note.claimed : v.state.status === 'complete' ? first.total : undefined;
+    const history = v.state.history;
+    const claimed = history.reduce((a, e) => a + e.toPayee, 0n);
+    const refunded = history.reduce((a, e) => a + e.toDepositor, 0n);
     const other = v.role === 'payee' ? first.depositor.coinKey.bytes : first.payee.coinKey.bytes;
     byId.set(id, {
       id,
@@ -52,7 +62,10 @@ export function toViews(session: Session, found: ChainVault[]): VaultView[] {
       start: first.start,
       end: first.end,
       claimed,
+      refunded,
       claims: v.state.claims,
+      history,
+      createdMs: v.timeMs,
       open,
       counterparty: bytesToHex(other) === session.coinPublicKey.toLowerCase() ? 'you' : bytesToHex(other),
     });
@@ -72,7 +85,7 @@ export function statusAt(v: VaultView, now: bigint): Status {
 
 /** The amount released at `now` (an estimate: the chain uses the time of the block). */
 export function releasedNow(v: VaultView, now: bigint): bigint {
-  if (v.chain.state.status !== 'open') return v.claimed ?? v.total;
+  if (v.chain.state.status !== 'open') return v.claimed;
   return releasedAt(v.chain.state.note, now);
 }
 

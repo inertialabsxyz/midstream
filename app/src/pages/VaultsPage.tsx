@@ -4,8 +4,10 @@
 // uses the time that the claim gives (a little before the block time), so the
 // amount that a claim pays can be a little different.
 import { useEffect, useMemo, useState } from 'react';
-import { useApp } from '../app-state';
-import { amount, date, dateTime, duration, relative, shortKey, Token } from '../components/format';
+import { useApp, useTokens } from '../app-state';
+import { date, dateTime, duration, relative, shortKey, Token } from '../components/format';
+import { VaultActivity } from '../components/VaultActivity';
+import { useRateText } from './NewVaultPage';
 import { txSteps, useTask } from '../components/task';
 import { Badge, Button, Card, Modal, Notice, PageTitle, Row } from '../components/ui';
 import { cancel, claim, missingZswapKey } from '../midnight/private-vault-api';
@@ -13,7 +15,6 @@ import {
   cancelSplit,
   dueNow,
   nowClock,
-  perDay,
   releasedNow,
   statusAt,
   type Status,
@@ -158,6 +159,10 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
   const released = releasedNow(v, now);
   const due = dueNow(v, now);
   const claimed = v.claimed;
+  const { fmt, fmtWithSymbol } = useTokens();
+  const rateText = useRateText();
+  const [showActivity, setShowActivity] = useState(false);
+  const money = (x: bigint) => fmtWithSymbol(v.colorHex, x);
   const pct = (x: bigint) => (v.total === 0n ? 0 : Number((x * 10_000n) / v.total) / 100);
   const isPayee = v.role !== 'depositor';
   const blocked = (c: 'claim' | 'cancel') => missingZswapKey(session, v.chain, c);
@@ -192,9 +197,9 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
       </div>
 
       <div>
-        <p className="text-2xl font-semibold tracking-tight">{amount(v.total)}</p>
+        <p className="text-2xl font-semibold tracking-tight">{fmt(v.colorHex, v.total)}</p>
         <p className="text-sm text-stone-600">
-          <Token colorHex={v.colorHex} /> · about {amount(perDay(v.total, v.start, v.end))} a day
+          <Token colorHex={v.colorHex} /> · {rateText(v.colorHex, v.total, v.start, v.end)}
         </p>
       </div>
 
@@ -209,16 +214,16 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
             aria-label="Released"
           >
             <div className="absolute inset-y-0 left-0 bg-teal-200" style={{ width: `${pct(released)}%` }} />
-            <div className="absolute inset-y-0 left-0 bg-teal-700" style={{ width: `${pct(claimed ?? 0n)}%` }} />
+            <div className="absolute inset-y-0 left-0 bg-teal-700" style={{ width: `${pct(claimed)}%` }} />
           </div>
           <div className="mt-1.5 flex justify-between text-xs text-stone-500">
             <span>
               <span className="mr-1 inline-block h-2 w-2 rounded-full bg-teal-700" />
-              Taken {amount(claimed ?? 0n)}
+              Taken {fmt(v.colorHex, claimed)}
             </span>
             <span>
               <span className="mr-1 inline-block h-2 w-2 rounded-full bg-teal-200" />
-              Released ≈ {amount(released)}
+              Released ≈ {fmt(v.colorHex, released)}
             </span>
           </div>
         </div>
@@ -227,11 +232,11 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
       <dl className="divide-y divide-stone-100 border-y border-stone-100">
         {v.open && (
           <Row label={isPayee ? 'You can take now' : 'Payee can take now'}>
-            <span className="text-teal-800">≈ {amount(due)}</span>
+            <span className="text-teal-800">≈ {money(due)}</span>
           </Row>
         )}
         <Row label="Period">
-          {date(v.start)} → {date(v.end)}
+          {v.end - v.start < 2n * 86_400n ? `${dateTime(v.start)} → ${dateTime(v.end)}` : `${date(v.start)} → ${date(v.end)}`}
         </Row>
         <Row label={v.open ? 'Timing' : 'Duration'}>
           {!v.open
@@ -240,15 +245,23 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
               ? relative(v.start, now, 'Starts', 'Started')
               : relative(v.end, now, 'Ends', 'Ended')}
         </Row>
-        {!v.open && claimed !== undefined && <Row label="Paid to the payee">{amount(claimed)}</Row>}
-        {v.claims > 0 && <Row label="Claims">{v.claims}</Row>}
+        {!v.open && <Row label={v.role === 'depositor' ? 'Paid to the payee' : 'Paid to you'}>{money(claimed)}</Row>}
+        {!v.open && v.refunded > 0n && (
+          <Row label={v.role === 'payee' ? 'Returned to the payer' : 'Returned to you'}>{money(v.refunded)}</Row>
+        )}
       </dl>
+      <div>
+        <button className="text-sm text-teal-800 hover:underline" aria-expanded={showActivity} onClick={() => setShowActivity((x) => !x)}>
+          {showActivity ? 'Hide activity' : `Activity (${v.history.length})`}
+        </button>
+        {showActivity && <VaultActivity v={v} />}
+      </div>
 
       {v.open && (
         <div className="flex flex-wrap gap-2">
           {isPayee && (
             <Button busy={task.busy} disabled={due === 0n || blocked('claim')} onClick={() => void doClaim()}>
-              {due === 0n ? 'Nothing to take yet' : `Take ≈ ${amount(due)}`}
+              {due === 0n ? 'Nothing to take yet' : `Take ≈ ${money(due)}`}
             </Button>
           )}
           <Button variant="secondary" disabled={task.busy || blocked('cancel')} onClick={() => setConfirmCancel(true)}>
@@ -280,6 +293,7 @@ function CancelPreview({ v }: { v: VaultView }) {
   const now = useNow(1_000);
   const { toPayee, toDepositor } = cancelSplit(v, now);
   const you = (party: 'payee' | 'depositor') => v.role === party || v.role === 'both';
+  const { fmtWithSymbol } = useTokens();
   return (
     <div className="space-y-4">
       <p className="text-stone-700">
@@ -287,8 +301,8 @@ function CancelPreview({ v }: { v: VaultView }) {
         this.
       </p>
       <dl className="rounded-xl bg-stone-50 px-4 py-2">
-        <Row label={you('payee') ? 'To you (payee)' : 'To the payee'}>≈ {amount(toPayee)}</Row>
-        <Row label={you('depositor') ? 'Back to you (payer)' : 'Back to the payer'}>≈ {amount(toDepositor)}</Row>
+        <Row label={you('payee') ? 'To you (payee)' : 'To the payee'}>≈ {fmtWithSymbol(v.colorHex, toPayee)}</Row>
+        <Row label={you('depositor') ? 'Back to you (payer)' : 'Back to the payer'}>≈ {fmtWithSymbol(v.colorHex, toDepositor)}</Row>
       </dl>
       <p className="text-xs text-stone-500">
         Estimate at {dateTime(now)}. The amounts change a little each second while the vault releases.

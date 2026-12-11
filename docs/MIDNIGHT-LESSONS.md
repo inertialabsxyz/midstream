@@ -390,6 +390,14 @@ DApp Connector API 4.1.0.
   flows when you work on one part.
 - In the result log of a failed call, print the full error chain. The useful
   message is often in the node log (`docker logs`), not in the client error.
+- **Run the devnet tests with `make`, not with `yarn test:*:local`.** The
+  yarn scripts do not compile the contracts. After a change to a `.compact`
+  file, the old compiled output stays in `contracts/managed/`. Example: the
+  token domain changed in the source, but the compiled token still made
+  coins with the old domain. The mint succeeded, but the test calculated the
+  color with the new domain, waited 5 minutes for a balance of 0, and then
+  each `createVault` failed with "balanceTx rejected the transaction". A
+  reset of the devnet does not fix this.
 
 ---
 

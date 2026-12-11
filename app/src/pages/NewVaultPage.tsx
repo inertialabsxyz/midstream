@@ -1,23 +1,40 @@
 // Make a vault: the payer locks a shielded token for a payee.
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useApp } from '../app-state';
-import { amount, date, dateTime, duration, Token, tokenName } from '../components/format';
+import { useEffect, useMemo, useState } from 'react';
+import { useApp, useTokens } from '../app-state';
+import { useShieldedBalances } from '../components/balances';
+import { date, dateTime, duration, Token } from '../components/format';
+import { TokenEditor } from '../components/TokenEditor';
 import { txSteps, useTask } from '../components/task';
-import { Button, Card, Field, Input, Notice, PageTitle, Row, Spinner, TextArea } from '../components/ui';
+import { Button, Card, Field, Input, Notice, PageTitle, Row, Select, Spinner, TextArea } from '../components/ui';
 import { decodePaymentAddress } from '../../../contracts/private-vaults-delivery.js';
 import { createVault } from '../midnight/private-vault-api';
-import { nowClock, perDay } from '../midnight/vault-view';
-import { errorText } from '../midnight/wallet';
+import { formatAmount } from '../midnight/common';
+import { nowClock } from '../midnight/vault-view';
 
-const DAY = 86_400n;
-const LENGTHS: { id: string; label: string; seconds: bigint }[] = [
+const HOUR = 3_600n;
+const DAY = 24n * HOUR;
+
+/** The quick choices for the release period. */
+const PRESETS: { id: string; label: string; seconds: bigint }[] = [
+  { id: '1h', label: '1 hour', seconds: HOUR },
+  { id: '6h', label: '6 hours', seconds: 6n * HOUR },
+  { id: '1d', label: '1 day', seconds: DAY },
   { id: '1w', label: '1 week', seconds: 7n * DAY },
   { id: '1m', label: '1 month', seconds: 30n * DAY },
   { id: '3m', label: '3 months', seconds: 91n * DAY },
-  { id: '6m', label: '6 months', seconds: 182n * DAY },
   { id: '1y', label: '1 year', seconds: 365n * DAY },
-  { id: 'date', label: 'Until a date', seconds: 0n },
 ];
+
+/** The units of a custom period. A month is 30 days. */
+const UNITS: { id: string; label: string; seconds: bigint }[] = [
+  { id: 'minutes', label: 'minutes', seconds: 60n },
+  { id: 'hours', label: 'hours', seconds: HOUR },
+  { id: 'days', label: 'days', seconds: DAY },
+  { id: 'weeks', label: 'weeks', seconds: 7n * DAY },
+  { id: 'months', label: 'months (30 days)', seconds: 30n * DAY },
+];
+
+type Length = { kind: 'preset'; id: string } | { kind: 'custom' } | { kind: 'date' };
 
 /** A date for <input type="datetime-local"> (local time). */
 const toLocalInput = (s: bigint) => {
@@ -46,46 +63,32 @@ function usePayeeCheck(text: string): { ok: boolean; error: string | null } {
   }, [text]);
 }
 
-/** The shielded tokens in the wallet (balance more than 0). */
-function useShieldedTokens() {
-  const { session } = useApp();
-  const [tokens, setTokens] = useState<{ colorHex: string; balance: bigint }[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const b = await session.api.getShieldedBalances();
-      setTokens(
-        Object.entries(b)
-          .filter(([, v]) => v > 0n)
-          .map(([colorHex, balance]) => ({ colorHex, balance }))
-          .sort((a, b) => (b.balance > a.balance ? 1 : -1)),
-      );
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [session]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  return { tokens, error, loading, reload: load };
+/** "about 1,250 USDx a day", or per hour for a period shorter than 2 days. */
+export function useRateText() {
+  const { fmtWithSymbol } = useTokens();
+  return (colorHex: string, total: bigint, start: bigint, end: bigint): string => {
+    const length = end > start ? end - start : 1n;
+    const [unit, size] = length < 2n * DAY ? ['an hour', HOUR] : ['a day', DAY];
+    return `about ${fmtWithSymbol(colorHex, (total * size) / length, 4)} ${unit}`;
+  };
 }
 
 export function NewVaultPage({ onDone }: { onDone: () => void }) {
   const { session, noteKey, contractProviders, refreshVaults } = useApp();
-  const { tokens, error: tokensError, loading, reload } = useShieldedTokens();
+  const { fmt, fmtWithSymbol, parse, decimals, info } = useTokens();
+  const rateText = useRateText();
+  const { tokens, error: tokensError, loading, reload } = useShieldedBalances();
   const [payee, setPayee] = useState('');
   const [colorHex, setColorHex] = useState<string | null>(null);
   const [amountText, setAmountText] = useState('');
   const [startNow, setStartNow] = useState(true);
   const [startText, setStartText] = useState(() => toLocalInput(nowClock() + DAY));
-  const [length, setLength] = useState('1m');
+  const [length, setLength] = useState<Length>({ kind: 'preset', id: '1m' });
+  const [customCount, setCustomCount] = useState('2');
+  const [customUnit, setCustomUnit] = useState('hours');
   const [endText, setEndText] = useState(() => toLocalInput(nowClock() + 30n * DAY));
   const [reviewed, setReviewed] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
   const task = useTask();
   const payeeCheck = usePayeeCheck(payee);
 
@@ -94,33 +97,48 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
   }, [tokens, colorHex]);
   const token = tokens?.find((t) => t.colorHex === colorHex);
 
-  // The numbers of the form, or the first problem.
+  /** The period in seconds, or null (then the end is a date). */
+  const periodSeconds = useMemo((): bigint | null => {
+    if (length.kind === 'preset') return PRESETS.find((p) => p.id === length.id)!.seconds;
+    if (length.kind === 'custom') {
+      const n = /^\d+$/.test(customCount.trim()) ? BigInt(customCount.trim()) : 0n;
+      return n * UNITS.find((u) => u.id === customUnit)!.seconds;
+    }
+    return null;
+  }, [length, customCount, customUnit]);
+
+  // The numbers of the form, or the first problem. A start of "now" is
+  // calculated again when the user clicks.
   const plan = useMemo(() => {
-    const value = /^\d+$/.test(amountText.trim()) ? BigInt(amountText.trim()) : null;
+    const value = token && amountText.trim() ? parse(token.colorHex, amountText) : null;
     const start = startNow ? nowClock() : fromLocalInput(startText);
-    const preset = LENGTHS.find((l) => l.id === length)!;
-    const end = start === null ? null : preset.id === 'date' ? fromLocalInput(endText) : start + preset.seconds;
+    const end = start === null ? null : periodSeconds !== null ? start + periodSeconds : fromLocalInput(endText);
     let problem: string | null = null;
     if (!payeeCheck.ok) problem = 'Add the payment address of the payee.';
     else if (!token) problem = 'Choose a token.';
-    else if (value === null || value === 0n) problem = 'Type an amount (a whole number).';
-    else if (value > token.balance) problem = `You have ${amount(token.balance)} of this token.`;
+    else if (value === null || value === 0n) {
+      const d = decimals(token.colorHex);
+      problem = d === 0 ? 'Type an amount (a whole number).' : `Type an amount, with not more than ${d} decimal places.`;
+    } else if (value > token.balance) problem = `You have ${fmtWithSymbol(token.colorHex, token.balance)}.`;
     else if (start === null) problem = 'Choose a start date.';
+    else if (periodSeconds !== null && periodSeconds === 0n) problem = 'Type the length of the release period.';
     else if (end === null || end <= start) problem = 'The end must be after the start.';
     return { value, start, end, problem };
-  }, [amountText, startNow, startText, length, endText, payeeCheck.ok, token]);
+  }, [amountText, startNow, startText, periodSeconds, endText, payeeCheck.ok, token, parse, decimals, fmtWithSymbol]);
 
   const create = () =>
     task.run(txSteps, async (progress) => {
       if (plan.problem || plan.value === null || plan.start === null || plan.end === null || !token) throw new Error(plan.problem ?? 'Check the form');
+      // "Now" is the time of the click: the release starts at once and keeps its length.
+      const start = startNow ? nowClock() : plan.start;
+      const end = startNow ? plan.end + (start - plan.start) : plan.end;
       const { providers, address } = await contractProviders();
-      // A start of "now" is the time of the click: the release starts at once.
       await createVault(
         session,
         providers,
         address,
         noteKey,
-        { payeeAddress: payee, colorHex: token.colorHex, amount: plan.value, start: plan.start, end: plan.end },
+        { payeeAddress: payee, colorHex: token.colorHex, amount: plan.value, start, end },
         progress,
       );
       progress('Done. Updating your vaults…');
@@ -154,24 +172,52 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
             )}
             <div className="space-y-2">
               {tokens?.map((t) => (
-                <label
+                <div
                   key={t.colorHex}
-                  className={`flex cursor-pointer items-center justify-between rounded-xl border px-4 py-3 ${colorHex === t.colorHex ? 'border-teal-600 bg-teal-50/50 ring-2 ring-teal-600/20' : 'border-stone-300 hover:bg-stone-50'}`}
+                  className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${colorHex === t.colorHex ? 'border-teal-600 bg-teal-50/50 ring-2 ring-teal-600/20' : 'border-stone-300 hover:bg-stone-50'}`}
                 >
-                  <span className="flex items-center gap-3">
-                    <input type="radio" name="token" className="accent-teal-700" checked={colorHex === t.colorHex} onChange={() => setColorHex(t.colorHex)} />
-                    <Token colorHex={t.colorHex} />
-                  </span>
-                  <span className="text-sm text-stone-600">{amount(t.balance)} available</span>
-                </label>
+                  <label className="flex flex-1 cursor-pointer items-center gap-3">
+                    <input
+                      type="radio"
+                      name="token"
+                      className="accent-teal-700"
+                      checked={colorHex === t.colorHex}
+                      onChange={() => {
+                        setColorHex(t.colorHex);
+                        setAmountText('');
+                      }}
+                    />
+                    <Token colorHex={t.colorHex} showName />
+                  </label>
+                  <span className="text-sm text-stone-600">{fmt(t.colorHex, t.balance)} available</span>
+                  <button type="button" className="text-sm text-teal-800 hover:underline" onClick={() => setEditing(t.colorHex)}>
+                    {info(t.colorHex) ? 'Edit name' : 'Name it'}
+                  </button>
+                </div>
               ))}
             </div>
+            {tokens?.some((t) => !info(t.colorHex)) && (
+              <p className="mt-2 text-sm text-stone-500">A token without a name shows in its smallest unit. Name it to show its symbol and decimals.</p>
+            )}
           </fieldset>
 
-          <Field label="Amount" hint={token ? `In the smallest unit of ${tokenName(token.colorHex)}.` : undefined}>
+          <Field
+            label="Amount"
+            hint={token ? (info(token.colorHex) ? `In ${info(token.colorHex)!.symbol}.` : 'In the smallest unit of the token.') : undefined}
+          >
             <div className="flex gap-2">
-              <Input inputMode="numeric" placeholder="0" value={amountText} onChange={(e) => setAmountText(e.target.value.replace(/[^\d]/g, ''))} />
-              <Button variant="secondary" type="button" disabled={!token} onClick={() => token && setAmountText(token.balance.toString())}>
+              <Input
+                inputMode="decimal"
+                placeholder="0"
+                value={amountText}
+                onChange={(e) => setAmountText(e.target.value.replace(/[^\d.,]/g, ''))}
+              />
+              <Button
+                variant="secondary"
+                type="button"
+                disabled={!token}
+                onClick={() => token && setAmountText(formatAmount(token.balance, decimals(token.colorHex)))}
+              >
                 Max
               </Button>
             </div>
@@ -193,13 +239,37 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
           <fieldset className="space-y-3">
             <legend className="mb-1.5 text-sm font-medium text-stone-800">Release over</legend>
             <div className="flex flex-wrap gap-2">
-              {LENGTHS.map((l) => (
-                <Choice key={l.id} active={length === l.id} onClick={() => setLength(l.id)}>
-                  {l.label}
+              {PRESETS.map((p) => (
+                <Choice key={p.id} active={length.kind === 'preset' && length.id === p.id} onClick={() => setLength({ kind: 'preset', id: p.id })}>
+                  {p.label}
                 </Choice>
               ))}
+              <Choice active={length.kind === 'custom'} onClick={() => setLength({ kind: 'custom' })}>
+                Other
+              </Choice>
+              <Choice active={length.kind === 'date'} onClick={() => setLength({ kind: 'date' })}>
+                Until a date
+              </Choice>
             </div>
-            {length === 'date' && <Input type="datetime-local" value={endText} onChange={(e) => setEndText(e.target.value)} />}
+            {length.kind === 'custom' && (
+              <div className="flex gap-2">
+                <Input
+                  className="w-28"
+                  inputMode="numeric"
+                  aria-label="Length"
+                  value={customCount}
+                  onChange={(e) => setCustomCount(e.target.value.replace(/[^\d]/g, ''))}
+                />
+                <Select aria-label="Unit" value={customUnit} onChange={(e) => setCustomUnit(e.target.value)}>
+                  {UNITS.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+            {length.kind === 'date' && <Input type="datetime-local" value={endText} onChange={(e) => setEndText(e.target.value)} />}
           </fieldset>
         </Card>
 
@@ -207,14 +277,20 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
           <Card className="lg:sticky lg:top-6">
             <h2 className="mb-3 font-semibold">Summary</h2>
             <dl className="divide-y divide-stone-100">
-              <Row label="Amount">{plan.value ? amount(plan.value) : '—'}</Row>
+              <Row label="Amount">{plan.value && token ? fmtWithSymbol(token.colorHex, plan.value) : '—'}</Row>
               <Row label="Token">{token ? <Token colorHex={token.colorHex} /> : '—'}</Row>
               <Row label="Starts">{plan.start ? (startNow ? 'Now' : dateTime(plan.start)) : '—'}</Row>
-              <Row label="Ends">{plan.end ? date(plan.end) : '—'}</Row>
+              <Row label="Ends">
+                {plan.end && plan.start !== null && plan.end > plan.start
+                  ? plan.end - plan.start < 2n * DAY
+                    ? dateTime(plan.end)
+                    : date(plan.end)
+                  : '—'}
+              </Row>
               {plan.start !== null && plan.end !== null && plan.end > plan.start && (
                 <>
                   <Row label="Length">{duration(plan.end - plan.start)}</Row>
-                  {plan.value ? <Row label="Releases about">{amount(perDay(plan.value, plan.start, plan.end))} a day</Row> : null}
+                  {plan.value && token ? <Row label="Releases">{rateText(token.colorHex, plan.value, plan.start, plan.end)}</Row> : null}
                 </>
               )}
             </dl>
@@ -233,6 +309,7 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
           </Card>
         </div>
       </div>
+      <TokenEditor colorHex={editing} sample={tokens?.find((t) => t.colorHex === editing)?.balance} onClose={() => setEditing(null)} />
     </>
   );
 }

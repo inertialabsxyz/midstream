@@ -32,7 +32,7 @@ import {
   pureCircuits as privateVaultsPureCircuits,
 } from '../contracts/managed/private-vaults/contract/index.js';
 import { type EncryptionKeys, type FoundVault, scanInbox } from '../contracts/private-vaults-delivery.js';
-import { noteAfterClaim, nullifierOf } from '../contracts/private-vaults-tracking.js';
+import { noteAfterClaim, nullifierOf, releasedAt } from '../contracts/private-vaults-tracking.js';
 import { coinIndexInTx, contractCoinCommitment } from './coin-index.js';
 
 /**
@@ -44,6 +44,8 @@ export type VaultCall = {
   txId: string;
   identifiers: string[];
   height: number;
+  /** The block time in milliseconds since the Unix epoch (undefined if the indexer does not give it). */
+  timeMs?: number;
   tx: unknown;
   raw: Uint8Array;
   /** The zswap start and end index of the transaction in the commitment tree. */
@@ -55,7 +57,7 @@ const ACTIONS = `subscription ($address: HexEncoded!) {
     __typename
     ... on ContractCall {
       entryPoint
-      transaction { hash block { height } ... on RegularTransaction { identifiers raw zswapStartIndex zswapEndIndex } }
+      transaction { hash block { height timestamp } ... on RegularTransaction { identifiers raw zswapStartIndex zswapEndIndex } }
     }
   }
 }`;
@@ -69,7 +71,7 @@ const hexBytes = (hex: string): Uint8Array => {
 type Action = {
   __typename: string;
   entryPoint?: string;
-  transaction?: { hash: string; block: { height: number }; identifiers?: string[]; raw?: string; zswapStartIndex?: number; zswapEndIndex?: number };
+  transaction?: { hash: string; block: { height: number; timestamp?: number }; identifiers?: string[]; raw?: string; zswapStartIndex?: number; zswapEndIndex?: number };
 };
 
 /**
@@ -105,6 +107,7 @@ export async function vaultCalls(
                 txId: a.transaction.identifiers?.[0] ?? a.transaction.hash,
                 identifiers: a.transaction.identifiers ?? [],
                 height: a.transaction.block.height,
+                timeMs: a.transaction.block.timestamp,
                 tx: Transaction.deserialize('signature', 'proof', 'binding', raw),
                 raw,
                 zswap: { start: a.transaction.zswapStartIndex ?? -1, end: a.transaction.zswapEndIndex ?? -1 },
@@ -207,10 +210,33 @@ export const callTime = (tx: unknown, entryPoint: 'claim' | 'cancel'): bigint =>
   return times[0]!;
 };
 
-/** The state of a vault, followed from its first note. */
+/**
+ * One step in the life of a vault. `toPayee`: the amount that the step paid
+ * to the payee. `toDepositor`: the amount that a cancel paid back to the
+ * depositor. A create pays nothing: it locks `total`.
+ */
+export type VaultEvent = {
+  kind: 'create' | 'claim' | 'cancel';
+  txId: string;
+  height: number;
+  timeMs?: number;
+  toPayee: bigint;
+  toDepositor: bigint;
+};
+
+/** The state of a vault, followed from its first note. `history`: the claims and the cancel, in chain order. */
 export type VaultState =
-  | { status: 'open'; note: Note; coinIndex: bigint; claims: number }
-  | { status: 'complete' | 'cancelled'; closedBy: string; claims: number };
+  | { status: 'open'; note: Note; coinIndex: bigint; claims: number; history: VaultEvent[] }
+  | { status: 'complete' | 'cancelled'; closedBy: string; claims: number; history: VaultEvent[] };
+
+const eventOf = (c: VaultCall, kind: VaultEvent['kind'], toPayee: bigint, toDepositor: bigint): VaultEvent => ({
+  kind,
+  txId: c.txId,
+  height: c.height,
+  timeMs: c.timeMs,
+  toPayee,
+  toDepositor,
+});
 
 /**
  * Follows a vault from its first note to its current state, with only public
@@ -225,16 +251,23 @@ export function followVault(
   let note = first.note;
   let coinIndex = first.coinIndex;
   let claims = 0;
+  const history: VaultEvent[] = [];
   for (;;) {
     const nf = nullifierOf(note);
-    if (!ledger.nullifiers.member(nf)) return { status: 'open', note, coinIndex, claims };
+    if (!ledger.nullifiers.member(nf)) return { status: 'open', note, coinIndex, claims, history };
     const spender = calls.find((c) => (c.entryPoint === 'claim' || c.entryPoint === 'cancel') && transcriptHas(c.tx, c.entryPoint, nf));
     if (spender === undefined) throw new Error('The nullifier of the note is spent, but no claim or cancel has it');
-    if (spender.entryPoint === 'cancel') return { status: 'cancelled', closedBy: spender.txId, claims };
+    if (spender.entryPoint === 'cancel') {
+      // The cancel pays what is released at its `now` minus the claimed amount, and the rest back.
+      const released = releasedAt(note, callTime(spender.tx, 'cancel'));
+      history.push(eventOf(spender, 'cancel', released - note.claimed, note.total - released));
+      return { status: 'cancelled', closedBy: spender.txId, claims, history };
+    }
     const now = callTime(spender.tx, 'claim');
     const next = noteAfterClaim(note, now);
     claims += 1;
-    if (next === undefined) return { status: 'complete', closedBy: spender.txId, claims };
+    history.push(eventOf(spender, 'claim', releasedAt(note, now) - note.claimed, 0n));
+    if (next === undefined) return { status: 'complete', closedBy: spender.txId, claims, history };
     const commitment = privateVaultsPureCircuits.noteCommitment(next);
     // The commitment hides rho and salt, so only a party can make it: if it is
     // a leaf, the calculated note is the note that the claim inserted. (The
@@ -248,7 +281,14 @@ export function followVault(
 }
 
 /** A vault that the chain scan found: the first note, and the current state. */
-export type ChainVault = FoundVault & { firstCoinIndex: bigint; txIdentifiers: string[]; height: number; state: VaultState };
+export type ChainVault = FoundVault & {
+  firstCoinIndex: bigint;
+  txIdentifiers: string[];
+  height: number;
+  /** The block time of the createVault transaction (milliseconds). */
+  timeMs?: number;
+  state: VaultState;
+};
 
 /**
  * Finds the vaults of the party with `keys` from the chain only, and follows
@@ -274,7 +314,8 @@ export async function findVaultsOnChain(
     if (call === undefined) throw new Error('No createVault transaction has the coin of a found note');
     const firstCoinIndex = coinIndexInTx(call.tx as never, call.zswap, f.note.coin, contractAddress, call.txId);
     const state = followVault(ledger, calls, contractAddress, { note: f.note, coinIndex: firstCoinIndex });
-    out.push({ ...f, firstCoinIndex, txIdentifiers: call.identifiers, height: call.height, state });
+    state.history.unshift(eventOf(call, 'create', 0n, 0n));
+    out.push({ ...f, firstCoinIndex, txIdentifiers: call.identifiers, height: call.height, timeMs: call.timeMs, state });
   }
   return out;
 }

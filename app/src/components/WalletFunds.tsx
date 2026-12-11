@@ -3,25 +3,20 @@
 // transaction pays its fee in DUST.
 import { useEffect, useState } from 'react';
 import type { ConnectedAPI } from '@midnightntwrk/dapp-connector-api';
-import { formatAmount } from '../midnight/common';
+import { formatUnits } from '../midnight/tokens';
 import { errorText } from '../midnight/wallet';
 
-const NIGHT_DECIMALS = 6; // 1 NIGHT = 10^6 STAR
-const DUST_DECIMALS = 15; // 1 DUST = 10^15 SPECK
+export const NIGHT_DECIMALS = 6; // 1 NIGHT = 10^6 STAR
+export const DUST_DECIMALS = 15; // 1 DUST = 10^15 SPECK
 const NIGHT = '0'.repeat(64);
-/** A contract deploy costs about 1 DUST. Below this, show a warning. */
+/** A transaction costs less than 1 DUST. Below this, show a warning. */
 const LOW_DUST = 2n * 10n ** 15n;
 const POLL_MS = 10_000;
 
-type Funds = { night: bigint; dust: bigint; cap: bigint };
+export type Funds = { night: bigint; dust: bigint; cap: bigint };
 
-const short = (v: bigint, d: number) => {
-  const s = formatAmount(v, d);
-  const [i, f = ''] = s.split('.');
-  return f ? `${i}.${f.slice(0, 3)}` : i!;
-};
-
-export function WalletFunds({ api }: { api: ConnectedAPI }) {
+/** NIGHT and DUST, read again every 10 s. */
+export function useFunds(api: ConnectedAPI) {
   const [funds, setFunds] = useState<Funds | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -44,26 +39,16 @@ export function WalletFunds({ api }: { api: ConnectedAPI }) {
       clearInterval(id);
     };
   }, [api]);
+  return { funds, error };
+}
 
-  if (error) return <span className="text-xs text-red-700">Balances: {error}</span>;
-  if (!funds) return <span className="text-xs text-slate-500">Read the balances…</span>;
-  const hint =
-    funds.night === 0n
-      ? 'The wallet has no NIGHT.'
-      : funds.cap === 0n
-        ? 'The NIGHT makes no DUST: register it for DUST generation in the wallet ("Generate tDUST").'
-        : funds.dust < LOW_DUST
-          ? 'DUST increases with time. Wait for 2 DUST or more before a deploy.'
-          : null;
-  return (
-    <div className="text-xs">
-      <span className="font-medium">{short(funds.night, NIGHT_DECIMALS)} NIGHT</span>
-      {' · '}
-      <span className="font-medium" title="Every transaction pays its fee in DUST">
-        {short(funds.dust, DUST_DECIMALS)} DUST
-      </span>
-      <span className="text-slate-500"> (max {short(funds.cap, DUST_DECIMALS)})</span>
-      {hint && <div className="text-amber-700">{hint}</div>}
-    </div>
-  );
+export const night = (v: bigint) => formatUnits(v, NIGHT_DECIMALS, 2);
+export const dust = (v: bigint) => formatUnits(v, DUST_DECIMALS, 3);
+
+/** A warning about the fees, or null if the wallet can pay fees. */
+export function feeHint(f: Funds): string | null {
+  if (f.night === 0n && f.dust === 0n) return 'Your wallet has no NIGHT. You need NIGHT to make DUST, which pays the fees.';
+  if (f.cap === 0n) return 'Your NIGHT makes no DUST. In your wallet, register the NIGHT for DUST generation.';
+  if (f.dust < LOW_DUST) return 'Your DUST is low. It increases with time. Wait a little before the next transaction.';
+  return null;
 }

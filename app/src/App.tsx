@@ -20,7 +20,7 @@ import { VaultsPage } from './pages/VaultsPage';
 import { NewVaultPage } from './pages/NewVaultPage';
 import { ReceivePage } from './pages/ReceivePage';
 import { SettingsPage } from './pages/SettingsPage';
-import { WalletFunds } from './components/WalletFunds';
+import { WalletButton } from './components/WalletPanel';
 
 export function App() {
   const [connected, setConnected] = useState<Session | null>(null);
@@ -256,7 +256,7 @@ function usePage(): [Page, (p: Page) => void] {
 
 function Shell({ onSignOut }: { onSignOut: () => void }) {
   const [page, go] = usePage();
-  const { session, contractAddress } = useApp();
+  const { contractAddress } = useApp();
   return (
     <div className="min-h-screen">
       <header className="border-b border-stone-200 bg-white">
@@ -280,7 +280,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
             </nav>
           </div>
           <div className="flex items-center gap-4">
-            <WalletFunds api={session.api} />
+            <WalletButton />
             <Button variant="secondary" size="sm" onClick={onSignOut}>
               Lock
             </Button>

@@ -1,5 +1,6 @@
 // The state that all pages share after the user unlocks: the wallet session,
-// the note key, the contract address and the vaults of the user.
+// the note key, the contract address, the vaults of the user and the names of
+// the tokens.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { EncryptionKeys } from '../../contracts/private-vaults-delivery.js';
 import type { AnyProviders } from './midnight/common';
@@ -7,6 +8,7 @@ import { ZK_PATH } from './midnight/contracts';
 import { findVaults, joinPrivateVaults } from './midnight/private-vault-api';
 import { buildProviders, type Session } from './midnight/providers';
 import { settings } from './midnight/settings';
+import { loadTokens, saveTokens, formatUnits, parseUnits, type TokenInfo } from './midnight/tokens';
 import { toViews, type VaultView } from './midnight/vault-view';
 import { errorText } from './midnight/wallet';
 
@@ -131,7 +133,65 @@ export function AppStateProvider({
     }),
     [session, setProving, backedUp, setBackedUp, noteKey, contractAddress, setContractAddress, providers, contractProviders, vaults, refreshVaults],
   );
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return (
+    <AppContext.Provider value={value}>
+      <TokensProvider networkId={session.networkId}>{children}</TokensProvider>
+    </AppContext.Provider>
+  );
+}
+
+type TokensCtx = {
+  tokens: Map<string, TokenInfo>;
+  setToken: (t: TokenInfo) => void;
+  removeToken: (colorHex: string) => void;
+  info: (colorHex: string) => TokenInfo | undefined;
+  /** The symbol of the token, or "Token 4f9a1c" if it has no name. */
+  label: (colorHex: string) => string;
+  decimals: (colorHex: string) => number;
+  /** An amount in the units of the token, without the symbol. */
+  fmt: (colorHex: string, v: bigint, maxFraction?: number) => string;
+  /** An amount with the symbol: "12.5 USDx". */
+  fmtWithSymbol: (colorHex: string, v: bigint, maxFraction?: number) => string;
+  /** Reads an amount that the user typed, in the units of the token. Null if it is not valid. */
+  parse: (colorHex: string, text: string) => bigint | null;
+};
+
+const TokensContext = createContext<TokensCtx | null>(null);
+
+function TokensProvider({ networkId, children }: { networkId: string; children: ReactNode }) {
+  const [tokens, setTokens] = useState(() => loadTokens(networkId));
+  useEffect(() => setTokens(loadTokens(networkId)), [networkId]);
+  const value = useMemo<TokensCtx>(() => {
+    const update = (f: (m: Map<string, TokenInfo>) => void) =>
+      setTokens((old) => {
+        const m = new Map(old);
+        f(m);
+        saveTokens(networkId, m);
+        return m;
+      });
+    const info = (c: string) => tokens.get(c.toLowerCase());
+    const decimals = (c: string) => info(c)?.decimals ?? 0;
+    const label = (c: string) => info(c)?.symbol ?? `Token ${c.slice(0, 6)}`;
+    const fmt = (c: string, v: bigint, maxFraction?: number) => formatUnits(v, decimals(c), maxFraction ?? decimals(c));
+    return {
+      tokens,
+      setToken: (t) => update((m) => m.set(t.colorHex.toLowerCase(), { ...t, colorHex: t.colorHex.toLowerCase() })),
+      removeToken: (c) => update((m) => m.delete(c.toLowerCase())),
+      info,
+      label,
+      decimals,
+      fmt,
+      fmtWithSymbol: (c, v, maxFraction) => `${fmt(c, v, maxFraction)} ${label(c)}`,
+      parse: (c, text) => parseUnits(text, decimals(c)),
+    };
+  }, [tokens, networkId]);
+  return <TokensContext.Provider value={value}>{children}</TokensContext.Provider>;
+}
+
+export function useTokens(): TokensCtx {
+  const c = useContext(TokensContext);
+  if (!c) throw new Error('useTokens is used outside AppStateProvider');
+  return c;
 }
 
 export function useApp(): Ctx {

@@ -8,4 +8,6 @@ interface ImportMetaEnv {
   readonly VITE_INDEXER_WS_URI?: string;
   /** Optional: the private vault contract on VITE_NETWORK_ID. The user can change it in Settings. */
   readonly VITE_CONTRACT_ADDRESS?: string;
+  /** Optional: names of shielded tokens, JSON: [{ "colorHex": "…", "name": "…", "symbol": "…", "decimals": 6 }]. */
+  readonly VITE_TOKEN_LIST?: string;
 }

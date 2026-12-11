@@ -1,7 +1,9 @@
 // Settings: the contract address, the recovery key, the proofs, the network.
 import { useState } from 'react';
-import { useApp } from '../app-state';
-import { shortKey } from '../components/format';
+import { useApp, useTokens } from '../app-state';
+import { useShieldedBalances } from '../components/balances';
+import { shortKey, Token } from '../components/format';
+import { TokenEditor } from '../components/TokenEditor';
 import { useTask } from '../components/task';
 import { Button, Card, Field, Input, Modal, Notice, PageTitle, Row, TextArea } from '../components/ui';
 import { contractStateData } from '../midnight/common';
@@ -16,6 +18,7 @@ export function SettingsPage() {
       <PageTitle title="Settings" />
       <div className="space-y-6">
         <ContractSettings />
+        <TokenNames />
         <RecoveryKey />
         <ProofSettings />
         <About />
@@ -70,6 +73,44 @@ function ContractSettings() {
         )}
       </div>
       {task.view}
+    </Section>
+  );
+}
+
+function TokenNames() {
+  const { tokens, info } = useTokens();
+  const balances = useShieldedBalances();
+  const [editing, setEditing] = useState<string | null>(null);
+  // The named tokens, and the tokens in the wallet that have no name yet.
+  const colors = [...new Set([...tokens.keys(), ...(balances.tokens ?? []).map((t) => t.colorHex)])];
+  return (
+    <Section
+      title="Token names"
+      description="A shielded token has no name on chain. Give each token a name, a symbol and its decimals. The names are kept in this browser."
+    >
+      {colors.length === 0 && <p className="text-sm text-stone-500">No tokens yet.</p>}
+      <ul className="divide-y divide-stone-100">
+        {colors.map((c) => {
+          const t = info(c);
+          return (
+            <li key={c} className="flex items-center justify-between gap-3 py-2.5">
+              <span className="flex flex-col">
+                <Token colorHex={c} showName />
+                <span className="text-xs text-stone-500">{t ? `${t.decimals} decimals` : 'No name'}</span>
+              </span>
+              <Button variant="secondary" size="sm" onClick={() => setEditing(c)}>
+                {t ? 'Edit' : 'Name it'}
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+      <div>
+        <Button variant="ghost" onClick={() => setEditing('')}>
+          Add a token by its color
+        </Button>
+      </div>
+      <TokenEditor colorHex={editing} sample={balances.tokens?.find((t) => t.colorHex === editing)?.balance} onClose={() => setEditing(null)} />
     </Section>
   );
 }
