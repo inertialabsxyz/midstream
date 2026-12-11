@@ -156,7 +156,7 @@ classDiagram
   class Ledger {
     notes: HistoricMerkleTree depth 24
     nullifiers: Set of Bytes32
-    inbox: Map of Bytes32 to 603-byte blob
+    inbox: Map of Bytes32 to 603- or 667-byte blob
   }
   Note --> Party : payee, depositor
   Note --> ShieldedCoinInfo : coin
@@ -253,7 +253,7 @@ The NIGHT vault has the same `checkNow` (`contracts/vaults.compact:96`).
 |---|---|---|---|
 | `notes` | `HistoricMerkleTree<24, Bytes<32>>` | `createVault`, `claim` | One leaf for each note commitment. All past roots stay valid |
 | `nullifiers` | `Set<Bytes<32>>` | `claim`, `cancel` (in `spendNote`) | One nullifier for each spent note |
-| `inbox` | `Map<Bytes<32>, Opaque<"Uint8Array">>` | `createVault` | Key: the first note commitment of a vault. Value: the sealed note (603 bytes) |
+| `inbox` | `Map<Bytes<32>, Opaque<"Uint8Array">>` | `createVault` | Key: the first note commitment of a vault. Value: the sealed note (603 bytes, or 667 bytes with a vault name) |
 
 What each call shows in public, and what it keeps private:
 
@@ -299,7 +299,7 @@ flowchart TB
   subgraph Depositor["Lane: Depositor DApp"]
     D1["decodePaymentAddress: check prefix, length, checksum, usable key"]
     D2["Make the note: coin = freshCoin(color, total),<br/>claimed = 0, start, end, payee, depositor,<br/>rho = random32(), salt = random32()"]
-    D3["sealNote(note, contract address) → 603-byte blob"]
+    D3["sealNote(note, contract address, zswapKeys, name) → 667-byte blob<br/>(603 bytes without a name)"]
     D4["Call createVault(note, blob)"]
   end
   subgraph Wallet["Lane: Depositor wallet"]
@@ -409,7 +409,7 @@ flowchart TB
     A5["aad = header | contract address"]
     A6["For the payee, then the depositor:<br/>kek = HKDF(X25519(eph, encKey), salt = ephPub | encKey,<br/>info = private-vault:note:v1)<br/>wrap = nonce(24) | XChaCha20-Poly1305(kek, aad)(contentKey)"]
     A7["body = nonce(24) | XChaCha20-Poly1305(contentKey,<br/>aad | wrap_payee | wrap_depositor)(plain)"]
-    A8["blob = header | wrap_payee | wrap_depositor | body | 0x01<br/>(603 bytes)"]
+    A8["blob = header | wrap_payee | wrap_depositor | body | 0x01<br/>(603 bytes; 667 bytes in format 0x03)"]
     A1 --> A2 --> A3 --> A4 --> A5 --> A6 --> A7 --> A8
   end
 ```
@@ -418,18 +418,29 @@ Source: `sealNote`, `contracts/private-vaults-delivery.ts:187-207`.
 
 Plaintext formats:
 
-| Format | Plaintext (384 bytes) | Made by |
+| Format | Plaintext | Made by |
 |---|---|---|
-| `0x01` | `0x01` \| note (304) \| zeros | `sealNote(note, address)`: the Node tests |
-| `0x02` | `0x02` \| note (304) \| payee Zswap key (32) \| depositor Zswap key (32) \| zeros | `sealNote(note, address, zswapKeys)`: the browser DApp |
+| `0x01` | 384 bytes: `0x01` \| note (304) \| zeros | `sealNote(note, address)`: the Node tests |
+| `0x02` | 384 bytes: `0x02` \| note (304) \| payee Zswap key (32) \| depositor Zswap key (32) \| zeros | `sealNote(note, address, zswapKeys)`: the developer UI (`ui/`) |
+| `0x03` | 448 bytes: `0x03` \| note (304) \| payee Zswap key (32) \| depositor Zswap key (32) \| name length (1) \| name (UTF-8, max 63) \| zeros | `sealNote(note, address, zswapKeys, name)`: the customer app (`app/`) |
 
 With format `0x02`, each party gets the Zswap keys of both parties from the
 chain, so it can claim or cancel with no message. `openSealed` gives the
-keys, and `scanInbox` puts them in `FoundVault.zswapKeys`. The blob size does
-not change.
+keys, and `scanInbox` puts them in `FoundVault.zswapKeys`.
+
+Format `0x03` adds the vault name: a short text from the depositor for both
+parties. `checkVaultName` sets the rules (Unicode NFC, no spaces at the ends,
+max 63 bytes, no control characters and no bidirectional controls).
+`openSealed` refuses a name that does not obey them, and `scanInbox` puts the
+name in `FoundVault.name`. The customer app always writes format `0x03`, also
+with an empty name, so that the size does not show if a vault has a name.
+`openSealed` refuses format `0x03` in a 603-byte blob, and formats `0x01` and
+`0x02` in a 667-byte blob.
 
 Size: header 34 + 2 wraps × 72 + nonce 24 + plain 384 + tag 16 + trailer 1 =
-603 bytes (`SEALED_SIZE`, `:60`). All blobs have the same size. The last byte
+603 bytes (`SEALED_SIZE`). Format `0x03` has a plaintext of 448 bytes: 667
+bytes (`SEALED_SIZE_NAMED`). All blobs of one format have the same size. A
+scan reads both sizes, so the vaults of an earlier version still show. The last byte
 is `0x01`, because the runtime rejects an `Opaque<"Uint8Array">` that ends in a
 zero byte.
 
@@ -439,7 +450,7 @@ zero byte.
 flowchart TB
   subgraph Party["Lane: Payee or depositor DApp (scanInbox)"]
     S0["For each (commitment, blob) in ledger.inbox"]
-    S1{"Size 603, version 0x01,<br/>2 recipients, trailer 0x01?"}
+    S1{"Size 603 or 667, version 0x01,<br/>2 recipients, trailer 0x01?"}
     S2["shared = X25519(secretKey, ephPub)<br/>kek = HKDF(...)"]
     S3{"A wrap decrypts<br/>with kek?"}
     S4{"The body decrypts with contentKey<br/>and aad | both wraps?"}
@@ -1006,7 +1017,7 @@ property.
 | V13 | No note field is in the public state or transactions | `disclose` only on commitment, nullifier, `now`, coin ops | `private-vault.privacy.test.ts` |
 | V14 | A nullifier does not show its commitment | Different domain, secret `rho`, `:113` | sim "gives a nullifier that is different…" |
 | V14a | Two different notes never have the same nullifier | `c` in the nullifier, `:113` | sim "gives different nullifiers to two notes with the same rho and salt (LP-02)", `audit-poc` AUDIT-02 |
-| V15 | All sealed notes have the same size | `SEALED_SIZE` | delivery sim tests |
+| V15 | All sealed notes of one format have the same size | `SEALED_SIZE`, `SEALED_SIZE_NAMED` | delivery sim tests |
 | V16 | The scan does not show the vault of interest to the indexer | `vaultCalls` reads all calls | Code review only |
 
 ### 15.4 Delivery and tracking

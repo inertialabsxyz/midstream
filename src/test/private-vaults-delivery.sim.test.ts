@@ -12,6 +12,9 @@ import {
   NOTE_SIZE,
   PrivateVaultsContract,
   SEALED_SIZE,
+  SEALED_SIZE_NAMED,
+  VAULT_NAME_MAX,
+  checkVaultName,
   createPrivateVaultsPrivateState,
   decodeNote,
   decodePaymentAddress,
@@ -175,6 +178,51 @@ describe('delivery (unit)', () => {
       }
     });
 
+    it('format 0x03: gives the Zswap keys and the vault name to each recipient', () => {
+      const n = newNote();
+      const zswapKeys = { payee: bytes32(), depositor: bytes32() };
+      for (const name of ['Rent, March', '', 'Café für Zoë 🎉', 'x'.repeat(VAULT_NAME_MAX)]) {
+        const blob = sealNote(n, ADDRESS, zswapKeys, name);
+        expect(blob.length).toBe(SEALED_SIZE_NAMED);
+        expect(blob[blob.length - 1]).toBe(1);
+        expect(openSealed(blob, payeeKeys.secretKey, ADDRESS)).toEqual({ note: n, zswapKeys, name });
+        expect(openSealed(blob, depositorKeys.secretKey, ADDRESS)).toEqual({ note: n, zswapKeys, name });
+        expect(openSealed(blob, outsiderKeys.secretKey, ADDRESS)).toBeUndefined();
+      }
+      expect(SEALED_SIZE_NAMED).toBe(SEALED_SIZE + 64);
+    });
+
+    it('format 0x03: does not decrypt when any one byte is changed', () => {
+      const blob = sealNote(newNote(), ADDRESS, { payee: bytes32(), depositor: bytes32() }, 'Rent');
+      for (let i = 0; i < blob.length; i++) {
+        const changed = blob.slice();
+        changed[i] ^= 0x01;
+        expect(openSealed(changed, payeeKeys.secretKey, ADDRESS), `byte ${i}`).toBeUndefined();
+      }
+    });
+
+    it('format 0x03: the size does not show the name', () => {
+      const zswapKeys = { payee: bytes32(), depositor: bytes32() };
+      const sizes = new Set(['', 'a', 'Rent, March', 'x'.repeat(VAULT_NAME_MAX)].map((x) => sealNote(newNote(), ADDRESS, zswapKeys, x).length));
+      expect([...sizes]).toEqual([SEALED_SIZE_NAMED]);
+      const blob = hex(sealNote(newNote(), ADDRESS, zswapKeys, 'Rent, March'));
+      expect(blob.includes(Buffer.from('Rent, March').toString('hex'))).toBe(false);
+    });
+
+    it('a vault name must be short, in its normal form, and without control characters', () => {
+      const zswapKeys = { payee: bytes32(), depositor: bytes32() };
+      expect(checkVaultName('  Rent  ')).toBe('Rent');
+      expect(checkVaultName('Cafe\u0301')).toBe('Caf\u00e9');
+      // 64 bytes: 1 too many. 21 three-byte characters are 63 bytes: permitted.
+      expect(() => checkVaultName('x'.repeat(VAULT_NAME_MAX + 1))).toThrow(/maximum/);
+      expect(checkVaultName('€'.repeat(21))).toBe('€'.repeat(21));
+      expect(() => checkVaultName('€'.repeat(22))).toThrow(/maximum/);
+      for (const bad of ['a\nb', 'a\u0000b', 'pay\u202Eetner', 'a\u2066b']) expect(() => checkVaultName(bad)).toThrow(/control/);
+      // sealNote refuses a name that checkVaultName would change, and a name without the Zswap keys.
+      expect(() => sealNote(newNote(), ADDRESS, zswapKeys, ' Rent')).toThrow(/normal form/);
+      expect(() => sealNote(newNote(), ADDRESS, undefined, 'Rent')).toThrow(/Zswap/);
+    });
+
     it('does not decrypt with a different key', () => {
       const blob = sealNote(newNote(), ADDRESS);
       expect(openNote(blob, outsiderKeys.secretKey, ADDRESS)).toBeUndefined();
@@ -268,6 +316,22 @@ describe('delivery (contract and scan)', () => {
     expect(scanInbox(ledger, PAYEE_ID, sim.address)).toEqual([
       { commitment: privateVaultsPureCircuits.noteCommitment(n), note: n, role: 'payee', zswapKeys },
     ]);
+  });
+
+  it('the scan gives the vault name of a format 0x03 note, and still finds the older formats', async () => {
+    const sim = await deploy();
+    const zswapKeys = { payee: bytes32(), depositor: bytes32() };
+    const named = newNote(100n);
+    const older = newNote(200n);
+    await create(sim, named, sealNote(named, sim.address, zswapKeys, 'Rent, March'));
+    const { ledger } = await create(sim, older, sealNote(older, sim.address, zswapKeys));
+    const found = scanInbox(ledger, PAYEE_ID, sim.address);
+    const byTotal = [...found].sort((x, y) => Number(x.note.total - y.note.total));
+    expect(byTotal.map((f) => [f.note.total, f.name])).toEqual([
+      [100n, 'Rent, March'],
+      [200n, undefined],
+    ]);
+    expect(byTotal[1]).not.toHaveProperty('name');
   });
 
   it('an outsider finds nothing', async () => {

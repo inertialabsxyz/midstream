@@ -9,7 +9,8 @@ import { date, dateTime, duration, relative, shortKey, Token } from '../componen
 import { VaultActivity } from '../components/VaultActivity';
 import { useRateText } from './NewVaultPage';
 import { txSteps, useTask } from '../components/task';
-import { Badge, Button, Card, Modal, Notice, PageTitle, Row } from '../components/ui';
+import { Badge, Button, Card, Field, Input, Modal, Notice, PageTitle, Row } from '../components/ui';
+import { VAULT_NAME_MAX } from '../../../contracts/private-vaults-delivery.js';
 import { cancel, claim, missingZswapKey } from '../midnight/private-vault-api';
 import {
   cancelSplit,
@@ -19,6 +20,7 @@ import {
   statusAt,
   type Status,
   type VaultView,
+  vaultTitle,
 } from '../midnight/vault-view';
 
 type Filter = 'all' | 'receiving' | 'paying' | 'closed';
@@ -152,8 +154,10 @@ function roleText(v: VaultView): string {
 }
 
 function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
-  const { session, contractProviders, refreshVaults } = useApp();
+  const { session, contractProviders, refreshVaults, labels } = useApp();
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const title = vaultTitle(v, labels);
   const task = useTask();
   const status = statusAt(v, now);
   const released = releasedNow(v, now);
@@ -189,9 +193,16 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
   return (
     <Card className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <p className="text-sm text-stone-500">{v.role === 'depositor' ? 'You pay' : v.role === 'payee' ? 'You receive' : 'Vault'}</p>
-          <p className="font-medium">{roleText(v)}</p>
+          {title ? (
+            <>
+              <p className="break-words font-medium">{title}</p>
+              <p className="text-sm text-stone-600">{roleText(v)}</p>
+            </>
+          ) : (
+            <p className="font-medium">{roleText(v)}</p>
+          )}
         </div>
         <Badge tone={STATUS[status].tone}>{STATUS[status].label}</Badge>
       </div>
@@ -251,9 +262,14 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
         )}
       </dl>
       <div>
-        <button className="text-sm text-teal-800 hover:underline" aria-expanded={showActivity} onClick={() => setShowActivity((x) => !x)}>
-          {showActivity ? 'Hide activity' : `Activity (${v.history.length})`}
-        </button>
+        <div className="flex gap-4">
+          <button className="text-sm text-teal-800 hover:underline" aria-expanded={showActivity} onClick={() => setShowActivity((x) => !x)}>
+            {showActivity ? 'Hide activity' : `Activity (${v.history.length})`}
+          </button>
+          <button className="text-sm text-teal-800 hover:underline" onClick={() => setRenaming(true)}>
+            Rename
+          </button>
+        </div>
         {showActivity && <VaultActivity v={v} />}
       </div>
 
@@ -274,6 +290,7 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
       )}
       {task.view}
 
+      <LabelEditor v={v} open={renaming} onClose={() => setRenaming(false)} />
       <Modal open={confirmCancel} title="Stop this vault?" onClose={() => setConfirmCancel(false)}>
         <CancelPreview v={v} />
         <div className="mt-6 flex justify-end gap-2">
@@ -286,6 +303,71 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
         </div>
       </Modal>
     </Card>
+  );
+}
+
+/** The user's own name for a vault: only this user sees it, in this browser. */
+function LabelEditor({ v, open, onClose }: { v: VaultView; open: boolean; onClose: () => void }) {
+  const { labels, setLabel } = useApp();
+  const own = labels[v.id];
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (open) {
+      setText(own ?? '');
+      setError(null);
+    }
+  }, [open, own]);
+
+  const save = async (label: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await setLabel(v.id, label);
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal open={open} title="Rename this vault" onClose={onClose}>
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save(text);
+        }}
+      >
+        {v.name ? (
+          <p className="text-sm text-stone-700">
+            {v.role === 'payee' ? 'Name from the payer' : 'Name in the vault (the payee sees it too)'}:{' '}
+            <span className="font-medium">{v.name}</span>
+          </p>
+        ) : (
+          <p className="text-sm text-stone-700">This vault has no name from the payer.</p>
+        )}
+        <Field label="Your name for this vault" error={error} hint="Only you see it, in this browser. It is not on the chain.">
+          <Input autoFocus value={text} placeholder={v.name || 'For example: Salary'} maxLength={VAULT_NAME_MAX} onChange={(e) => setText(e.target.value)} />
+        </Field>
+        <div className="flex flex-wrap justify-end gap-2">
+          {own && (
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => void save('')}>
+              Remove my name
+            </Button>
+          )}
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" busy={busy}>
+            Save
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

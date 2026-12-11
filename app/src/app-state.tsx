@@ -11,6 +11,7 @@ import { findVaults, joinPrivateVaults } from './midnight/private-vault-api';
 import { buildProviders, type Session } from './midnight/providers';
 import { settings } from './midnight/settings';
 import { loadTokens, saveTokens, formatUnits, parseUnits, type TokenInfo } from './midnight/tokens';
+import { loadLabels, saveLabel, type Labels } from './midnight/vault-labels';
 import { toViews, type VaultView } from './midnight/vault-view';
 import { errorText } from './midnight/wallet';
 
@@ -39,6 +40,10 @@ type Ctx = {
   contractProviders: () => Promise<{ providers: AnyProviders; address: string }>;
   vaults: VaultsState;
   refreshVaults: () => Promise<void>;
+  /** The user's own names for vaults (this browser only), by vault id. */
+  labels: Labels;
+  /** Sets a label, or removes it with an empty text. Throws for a label that is not valid. */
+  setLabel: (vaultId: string, label: string) => Promise<void>;
 };
 
 const AppContext = createContext<Ctx | null>(null);
@@ -75,6 +80,26 @@ export function AppStateProvider({
   const [contractAddress, setAddress] = useState(() => settings.contractAddress.get(session.networkId));
   const [acceptedTokens, setTokens] = useState(() => settings.acceptedTokens.get(session.networkId));
   const [vaults, setVaults] = useState<VaultsState>({ list: null, loading: false, error: null, at: null });
+  const [labels, setLabels] = useState<Labels>({});
+  useEffect(() => {
+    let live = true;
+    loadLabels(session)
+      .then((l) => live && setLabels(l))
+      .catch((e) => console.error('Could not read the vault labels', e));
+    return () => {
+      live = false;
+    };
+  }, [session]);
+  const labelsRef = useRef(labels);
+  labelsRef.current = labels;
+  const setLabel = useCallback(
+    async (vaultId: string, label: string) => {
+      const next = await saveLabel(session, labelsRef.current, vaultId, label);
+      labelsRef.current = next;
+      setLabels(next);
+    },
+    [session],
+  );
 
   // One set of providers for each session (a new session after a change of the proof settings).
   const providersRef = useRef<{ session: Session; p: Promise<AnyProviders> } | null>(null);
@@ -157,6 +182,8 @@ export function AppStateProvider({
       contractProviders,
       vaults,
       refreshVaults,
+      labels,
+      setLabel,
     }),
     [
       session,
@@ -173,6 +200,8 @@ export function AppStateProvider({
       contractProviders,
       vaults,
       refreshVaults,
+      labels,
+      setLabel,
     ],
   );
   return (

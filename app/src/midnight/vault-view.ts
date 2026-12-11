@@ -9,6 +9,7 @@ import type { VaultEvent } from '../../../src/private-vault-scan.js';
 
 export type { VaultEvent };
 import { bytesToHex } from './common';
+import type { Labels } from './vault-labels';
 
 export type Role = 'payee' | 'depositor' | 'both';
 export type Status = 'scheduled' | 'active' | 'ended' | 'complete' | 'cancelled';
@@ -35,6 +36,8 @@ export type VaultView = {
   open: boolean;
   /** The other party: the coin public key (hex) of the payee or the depositor. */
   counterparty: string;
+  /** The vault name from the payer (sealed note format 0x03). Undefined for an older vault. */
+  name: string | undefined;
 };
 
 /** Joins the entries of the scan by vault, and sorts them: open vaults first, then the newest. */
@@ -68,10 +71,14 @@ export function toViews(session: Session, found: ChainVault[]): VaultView[] {
       createdMs: v.timeMs,
       open,
       counterparty: bytesToHex(other) === session.coinPublicKey.toLowerCase() ? 'you' : bytesToHex(other),
+      name: v.name,
     });
   }
   return [...byId.values()].sort((a, b) => Number(b.open) - Number(a.open) || b.chain.height - a.chain.height);
 }
+
+/** The name to show: the user's own label, else the vault name from the payer, else undefined. */
+export const vaultTitle = (v: VaultView, labels: Labels): string | undefined => labels[v.id] || v.name || undefined;
 
 export const nowClock = (): bigint => BigInt(Math.floor(Date.now() / 1000));
 

@@ -13,6 +13,7 @@ import type { Note } from '../../../contracts/managed/private-vaults/contract/in
 import {
   type EncryptionKeys,
   type ZswapKeys,
+  checkVaultName,
   decodePaymentAddress,
   encodePaymentAddress,
   payoutEncKeyMappings,
@@ -54,7 +55,7 @@ export async function createVault(
   providers: AnyProviders,
   address: string,
   keys: EncryptionKeys,
-  v: { payeeAddress: string; colorHex: string; amount: bigint; start: bigint; end: bigint },
+  v: { payeeAddress: string; colorHex: string; amount: bigint; start: bigint; end: bigint; name: string },
   progress: Progress,
 ): Promise<{ txId: string; note: Note }> {
   const payee = decodePaymentAddress(v.payeeAddress.trim());
@@ -63,6 +64,8 @@ export async function createVault(
   }
   if (v.amount <= 0n) throw new Error('The amount must be greater than zero');
   if (v.end <= v.start) throw new Error('The end time must be after the start time');
+  // Also an empty name: then all sealed notes of this app have the same size (format 0x03).
+  const name = checkVaultName(v.name);
   // The coin argument is a NEW coin for the contract, with a random nonce.
   // The wallet pays for it from its own coins (plan.md fact 13).
   const note: Note = {
@@ -77,7 +80,7 @@ export async function createVault(
     salt: random32(),
   };
   const zswapKeys: ZswapKeys = { payee: payee.zswapEncKey, depositor: hexToBytes(s.encryptionPublicKey) };
-  const sealed = sealNote(note, address, zswapKeys);
+  const sealed = sealNote(note, address, zswapKeys, name);
   const res = await callWithRetry(
     () =>
       submitCallTx(providers, {

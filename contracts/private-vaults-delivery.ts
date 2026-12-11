@@ -34,7 +34,9 @@
 // Difference from the voting box: the body also authenticates both wraps.
 // Thus a change to any byte of the blob makes it fail for each recipient.
 //
-// All blobs have the same size (SEALED_SIZE), so the size shows nothing. The
+// All blobs of one format have the same size, so the size shows nothing about
+// the note. Formats 0x01 and 0x02 have SEALED_SIZE, format 0x03 (with a vault
+// name) has SEALED_SIZE_NAMED: the plaintext is 64 bytes larger. The
 // last byte is 0x01 because the runtime rejects an Opaque<"Uint8Array"> that
 // ends in a zero byte. The header does not name the recipients: the ephemeral
 // key is new for each vault.
@@ -42,10 +44,17 @@
 // The circuit cannot read the blob. A scan ignores each entry that does not
 // decrypt, or whose note does not open the commitment of its key.
 //
-// Plaintext (PLAIN_SIZE bytes):
+// Plaintext (PLAIN_SIZE bytes, format 0x03: PLAIN_SIZE_NAMED bytes):
 //   format 0x01: 0x01 | note (NOTE_SIZE) | zeros
 //   format 0x02: 0x02 | note (NOTE_SIZE) | payee Zswap enc key (32)
 //                     | depositor Zswap enc key (32) | zeros
+//   format 0x03: 0x03 | note (NOTE_SIZE) | payee Zswap enc key (32)
+//                     | depositor Zswap enc key (32)
+//                     | name length (1) | name (UTF-8, max 63 bytes) | zeros
+//
+// The vault name is a short text from the depositor, for both parties (for
+// example "Rent, March"). It is encrypted as the note. The other party wrote
+// it: show it as plain text, and do not trust it as a fact.
 //
 // This module has no Node.js imports, because the browser DApp uses it too.
 
@@ -61,6 +70,8 @@ const VERSION = 0x01;
 const NOTE_FORMAT = 0x01;
 /** The plaintext format with the Zswap encryption keys of both parties. */
 const NOTE_FORMAT_ZSWAP = 0x02;
+/** The plaintext format with the Zswap keys and a vault name. */
+const NOTE_FORMAT_NAMED = 0x03;
 const ZSWAP_KEY = 32;
 const INFO = new TextEncoder().encode('private-vault:note:v1');
 const RECIPIENTS = 2;
@@ -76,6 +87,44 @@ export const NOTE_SIZE = 32 + 32 + 16 + 8 * 4 + 32 * 4 + 32 + 32;
 export const PLAIN_SIZE = 384;
 /** The size of every sealed note in the inbox. */
 export const SEALED_SIZE = HEADER + RECIPIENTS * WRAP + NONCE + PLAIN_SIZE + TAG + 1;
+/** The plaintext size of format 0x03: 64 bytes more, for the vault name. */
+export const PLAIN_SIZE_NAMED = PLAIN_SIZE + 64;
+/** The size of every sealed note of format 0x03. */
+export const SEALED_SIZE_NAMED = SEALED_SIZE + 64;
+/** The largest vault name, in UTF-8 bytes. */
+export const VAULT_NAME_MAX = 63;
+
+const utf8 = new TextEncoder();
+const strictUtf8 = new TextDecoder('utf-8', { fatal: true });
+
+/**
+ * Checks a vault name, and gives it in its normal form (Unicode NFC, no
+ * spaces at the start or the end). Throws if the name has more than
+ * VAULT_NAME_MAX bytes in UTF-8, or has a control character or a
+ * bidirectional control (these can make a text look different from what it
+ * is). An empty name is permitted.
+ */
+export const checkVaultName = (name: string): string => {
+  const n = name.normalize('NFC').trim();
+  if (/[\p{Cc}\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]/u.test(n)) {
+    throw new Error('The name has a control character');
+  }
+  const size = utf8.encode(n).length;
+  if (size > VAULT_NAME_MAX) throw new Error(`The name has ${size} bytes. The maximum is ${VAULT_NAME_MAX} bytes (UTF-8)`);
+  return n;
+};
+
+/** The name in a format 0x03 plaintext, or undefined if the field is not valid. */
+const readName = (field: Uint8Array): string | undefined => {
+  const size = field[0];
+  if (size > VAULT_NAME_MAX || field.subarray(1 + size).some((x) => x !== 0)) return undefined;
+  try {
+    const name = strictUtf8.decode(field.subarray(1, 1 + size));
+    return checkVaultName(name) === name ? name : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 const concat = (...parts: Uint8Array[]): Uint8Array => {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
@@ -252,18 +301,28 @@ export type ZswapKeys = { payee: Uint8Array; depositor: Uint8Array };
 /**
  * Encrypts `note` to the payee and the depositor keys in the note. The blob is
  * bound to `contractAddress` (hex): it does not decrypt for another contract.
- * With `zswapKeys`, the plaintext has format 0x02 and also holds them.
+ * With `zswapKeys`, the plaintext has format 0x02 and also holds them. With
+ * `zswapKeys` and `name` (also an empty name), the plaintext has format 0x03
+ * and the blob has SEALED_SIZE_NAMED bytes. checkVaultName must accept the
+ * name without a change.
  */
-export const sealNote = (note: Note, contractAddress: string, zswapKeys?: ZswapKeys): Uint8Array => {
+export const sealNote = (note: Note, contractAddress: string, zswapKeys?: ZswapKeys, name?: string): Uint8Array => {
   const recipients = [note.payee.encKey, note.depositor.encKey];
   for (const r of recipients) if (!isUsableKey(r)) throw new Error('A recipient key is not a usable X25519 key');
-  const plain = new Uint8Array(PLAIN_SIZE);
-  plain[0] = zswapKeys ? NOTE_FORMAT_ZSWAP : NOTE_FORMAT;
+  if (name !== undefined && zswapKeys === undefined) throw new Error('A vault name needs the Zswap keys (format 0x03)');
+  if (name !== undefined && checkVaultName(name) !== name) throw new Error('The vault name is not in its normal form (checkVaultName)');
+  const plain = new Uint8Array(name === undefined ? PLAIN_SIZE : PLAIN_SIZE_NAMED);
+  plain[0] = name !== undefined ? NOTE_FORMAT_NAMED : zswapKeys ? NOTE_FORMAT_ZSWAP : NOTE_FORMAT;
   plain.set(encodeNote(note), 1);
   if (zswapKeys) {
     if (zswapKeys.payee.length !== ZSWAP_KEY || zswapKeys.depositor.length !== ZSWAP_KEY) throw new Error('A Zswap key has 32 bytes');
     plain.set(zswapKeys.payee, 1 + NOTE_SIZE);
     plain.set(zswapKeys.depositor, 1 + NOTE_SIZE + ZSWAP_KEY);
+  }
+  if (name !== undefined) {
+    const bytes = utf8.encode(name);
+    plain[1 + NOTE_SIZE + 2 * ZSWAP_KEY] = bytes.length;
+    plain.set(bytes, 2 + NOTE_SIZE + 2 * ZSWAP_KEY);
   }
   const contentKey = randomBytes(32);
   const eph = x25519.utils.randomSecretKey();
@@ -277,12 +336,15 @@ export const sealNote = (note: Note, contractAddress: string, zswapKeys?: ZswapK
   const nonce = randomBytes(NONCE);
   const body = concat(nonce, xchacha20poly1305(contentKey, nonce, concat(aad, ...wraps)).encrypt(plain));
   const blob = concat(header, ...wraps, body, Uint8Array.of(TRAILER));
-  if (blob.length !== SEALED_SIZE) throw new Error('Internal error: incorrect sealed size');
+  if (blob.length !== (name === undefined ? SEALED_SIZE : SEALED_SIZE_NAMED)) throw new Error('Internal error: incorrect sealed size');
   return blob;
 };
 
-/** What a sealed blob holds: the note and, in format 0x02, the Zswap keys. */
-export type OpenedNote = { note: Note; zswapKeys?: ZswapKeys };
+/**
+ * What a sealed blob holds: the note and, in formats 0x02 and 0x03, the Zswap
+ * keys. In format 0x03 also the vault name (it can be empty).
+ */
+export type OpenedNote = { note: Note; zswapKeys?: ZswapKeys; name?: string };
 
 /**
  * Decrypts a blob with one secret key. Returns undefined if the blob has an
@@ -291,10 +353,12 @@ export type OpenedNote = { note: Note; zswapKeys?: ZswapKeys };
 export const openNote = (blob: Uint8Array, secretKey: Uint8Array, contractAddress: string): Note | undefined =>
   openSealed(blob, secretKey, contractAddress)?.note;
 
-/** As openNote, but also gives the Zswap keys of a format 0x02 blob. */
+/** As openNote, but also gives the Zswap keys (formats 0x02, 0x03) and the name (format 0x03). */
 export const openSealed = (blob: Uint8Array, secretKey: Uint8Array, contractAddress: string): OpenedNote | undefined => {
-  if (blob.length !== SEALED_SIZE || blob[0] !== VERSION || blob[HEADER - 1] !== RECIPIENTS) return undefined;
-  if (blob[SEALED_SIZE - 1] !== TRAILER) return undefined;
+  const named = blob.length === SEALED_SIZE_NAMED;
+  if (!named && blob.length !== SEALED_SIZE) return undefined;
+  if (blob[0] !== VERSION || blob[HEADER - 1] !== RECIPIENTS) return undefined;
+  if (blob[blob.length - 1] !== TRAILER) return undefined;
   const ephPub = blob.subarray(1, 33);
   let shared: Uint8Array;
   try {
@@ -316,9 +380,21 @@ export const openSealed = (blob: Uint8Array, secretKey: Uint8Array, contractAddr
     }
     try {
       const plain = xchacha20poly1305(contentKey, blob.subarray(bodyAt, bodyAt + NONCE), bodyAad).decrypt(
-        blob.subarray(bodyAt + NONCE, SEALED_SIZE - 1),
+        blob.subarray(bodyAt + NONCE, blob.length - 1),
       );
       const note = decodeNote(plain.subarray(1, 1 + NOTE_SIZE));
+      // Format 0x03 only in the large blob, formats 0x01 and 0x02 only in the small blob.
+      if (named !== (plain[0] === NOTE_FORMAT_NAMED)) return undefined;
+      if (plain[0] === NOTE_FORMAT_NAMED) {
+        const at = 1 + NOTE_SIZE;
+        const name = readName(plain.subarray(at + 2 * ZSWAP_KEY, at + 2 * ZSWAP_KEY + 1 + VAULT_NAME_MAX));
+        if (name === undefined || plain.subarray(at + 2 * ZSWAP_KEY + 1 + VAULT_NAME_MAX).some((x) => x !== 0)) return undefined;
+        return {
+          note,
+          zswapKeys: { payee: plain.slice(at, at + ZSWAP_KEY), depositor: plain.slice(at + ZSWAP_KEY, at + 2 * ZSWAP_KEY) },
+          name,
+        };
+      }
       if (plain[0] === NOTE_FORMAT) {
         return plain.subarray(1 + NOTE_SIZE).some((x) => x !== 0) ? undefined : { note };
       }
@@ -338,8 +414,12 @@ export const openSealed = (blob: Uint8Array, secretKey: Uint8Array, contractAddr
 // ---------------------------------------------------------------------------
 // Inbox scan
 
-/** A vault that a scan found: the first note, its commitment and, in format 0x02, the Zswap keys. */
-export type FoundVault = { commitment: Uint8Array; note: Note; role: 'payee' | 'depositor'; zswapKeys?: ZswapKeys };
+/**
+ * A vault that a scan found: the first note, its commitment and, in formats
+ * 0x02 and 0x03, the Zswap keys. In format 0x03 also the vault name from the
+ * depositor.
+ */
+export type FoundVault = { commitment: Uint8Array; note: Note; role: 'payee' | 'depositor'; zswapKeys?: ZswapKeys; name?: string };
 
 /** What a party scans the inbox with. */
 export type ScanIdentity = {
@@ -423,14 +503,17 @@ export const scanInbox = (ledger: Ledger, id: ScanIdentity, contractAddress: str
       opened = undefined;
     }
     if (opened === undefined) continue;
-    const { note, zswapKeys } = opened;
+    const { note, zswapKeys, name } = opened;
     if (!equal(pureCircuits.noteCommitment(note), commitment)) continue;
     if (ledger.notes.findPathForLeaf(commitment) === undefined) continue;
     const role = roleOf(note, id);
     if (role === undefined) continue;
     if (role === 'payee' && !id.acceptedColors.some((c) => equal(c, note.coin.color))) continue;
     if (!ownZswapKeyAgrees(note, zswapKeys, id)) continue;
-    found.push(zswapKeys ? { commitment, note, role, zswapKeys } : { commitment, note, role });
+    const v: FoundVault = { commitment, note, role };
+    if (zswapKeys) v.zswapKeys = zswapKeys;
+    if (name !== undefined) v.name = name;
+    found.push(v);
   }
   return found;
 };

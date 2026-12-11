@@ -8,8 +8,8 @@ for all three contracts is in `ui/`.
 
 | Page | Use |
 |---|---|
-| **Vaults** | See all the vaults of the user: as payee, as payer, or both. Each vault shows the amount, the token, the period, the status and an estimate of the amount that is due now. The payee can take what is due. The payer and the payee can stop the vault. **Activity** on each card shows the create, the claims and the stop, with amounts and dates. |
-| **New vault** | The payer locks a shielded token for a payee. The token list shows the shielded tokens in the wallet. The period has presets (1 hour to 1 year), a custom length (a number of minutes, hours, days, weeks or months) or an end date. |
+| **Vaults** | See all the vaults of the user: as payee, as payer, or both. Each vault shows the amount, the token, the period, the status and an estimate of the amount that is due now. The payee can take what is due. The payer and the payee can stop the vault. **Activity** on each card shows the create, the claims and the stop, with amounts and dates. A vault shows its name, and **Rename** gives it a name that only the user sees. |
+| **New vault** | The payer locks a shielded token for a payee, with an optional name (for example "Rent, March") that the payee also sees. The token list shows the shielded tokens in the wallet. The period has presets (1 hour to 1 year), a custom length (a number of minutes, hours, days, weeks or months) or an end date. |
 | **Get paid** | The payee shares a link (`<app URL>#pay/<address>`): a Share button (the system share sheet, where the browser has one), Copy link, and a QR code of the link. The address shows in short form, with the full form on request. This page does not need a contract address. |
 | **Wallet** (header button) | NIGHT and DUST (with hints when fees cannot be paid), the shielded tokens with their names, and the vault activity of all vaults. |
 | **Settings** | The contract address (one for each network), the token names, the recovery key (download and restore), the proof mode, and the connection data. |
@@ -71,6 +71,18 @@ An operator can also give default token names with `VITE_TOKEN_LIST`.
   list `VITE_TOKEN_LIST`. A token without a name shows as "Token 4f9a1c", in
   the smallest unit. The decimals change only the display and the input: the
   amounts on chain are whole numbers in the smallest unit.
+- **Vault names.** The name from New vault is in the sealed note (format
+  `0x03`), so it is encrypted and only the payer and the payee can read it.
+  It has a maximum of 63 bytes (UTF-8), and no control characters. The app
+  always writes format `0x03`, also with no name, so that the blob size does
+  not show if a vault has a name. The payer writes the name: the payee sees
+  it as "Name from the payer", together with the payer's key. A vault of an
+  earlier app version has no name.
+- **Labels.** **Rename** on a vault card sets the user's own name for the
+  vault. It replaces the vault name on this browser only, and it is not on
+  the chain. Labels can be private, so they are in the encrypted private
+  state store (not in localStorage). A user who opens the app in a different
+  browser does not see them.
 - **Vault activity.** The wallet API cannot give it (`getTxHistory` gives
   only hashes, and Lace does not implement it). The scan reads the vault
   calls from the indexer with the block times, and calculates the amounts
@@ -103,6 +115,7 @@ An operator can also give default token names with `VITE_TOKEN_LIST`.
 | `src/midnight/vault-view.ts` | The vault list for the pages: roles, status, due now, cancel split |
 | `src/midnight/settings.ts` | The settings in localStorage |
 | `src/midnight/tokens.ts` | Token names, decimal format and input |
+| `src/midnight/vault-labels.ts` | The user's own names for vaults (encrypted store) |
 | `src/midnight/pay-link.ts` | The payment link: make, read, keep for the tab |
 | `src/components/QrCode.tsx` | QR code as SVG (`qrcode-generator`) |
 | `src/components/WalletPanel.tsx` | The wallet button and panel |

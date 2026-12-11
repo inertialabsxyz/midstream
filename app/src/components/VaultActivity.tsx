@@ -3,8 +3,8 @@
 // The wallet API cannot give this: its getTxHistory gives only a hash and a
 // status, and Lace does not implement it. The app reads the vault calls
 // from the indexer, and knows the amounts from the notes.
-import { useTokens } from '../app-state';
-import type { VaultEvent, VaultView } from '../midnight/vault-view';
+import { useApp, useTokens } from '../app-state';
+import { type VaultEvent, type VaultView, vaultTitle } from '../midnight/vault-view';
 import { shortKey, Token } from './format';
 import { Mono } from './ui';
 
@@ -58,6 +58,7 @@ export function VaultActivity({ v }: { v: VaultView }) {
 /** The activity of all vaults, newest first (wallet panel). */
 export function AllActivity({ vaults, limit = 20 }: { vaults: VaultView[]; limit?: number }) {
   const text = useEventText();
+  const { labels } = useApp();
   const items: Item[] = vaults
     .flatMap((v) => v.history.map((e) => ({ v, e })))
     .sort((a, b) => b.e.height - a.e.height || (b.e.timeMs ?? 0) - (a.e.timeMs ?? 0))
@@ -71,7 +72,10 @@ export function AllActivity({ vaults, limit = 20 }: { vaults: VaultView[]; limit
             <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${DOT[it.e.kind]}`} />
             <div>
               <p className="text-sm">{text(it)}</p>
-              <p className="text-xs text-stone-500">{when(it.e.timeMs)}</p>
+              <p className="text-xs text-stone-500">
+                {vaultTitle(it.v, labels) ? `${vaultTitle(it.v, labels)} · ` : ''}
+                {when(it.e.timeMs)}
+              </p>
             </div>
           </div>
           <span className="shrink-0 text-xs">

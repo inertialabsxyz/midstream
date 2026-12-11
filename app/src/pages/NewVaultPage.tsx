@@ -6,7 +6,7 @@ import { date, dateTime, duration, Token } from '../components/format';
 import { TokenEditor } from '../components/TokenEditor';
 import { txSteps, useTask } from '../components/task';
 import { Button, Card, Field, Input, Notice, PageTitle, Row, Select, Spinner, TextArea } from '../components/ui';
-import { decodePaymentAddress } from '../../../contracts/private-vaults-delivery.js';
+import { VAULT_NAME_MAX, checkVaultName, decodePaymentAddress } from '../../../contracts/private-vaults-delivery.js';
 import { createVault } from '../midnight/private-vault-api';
 import { formatAmount } from '../midnight/common';
 import { allKeys } from '../midnight/note-key';
@@ -50,6 +50,20 @@ const fromLocalInput = (t: string): bigint | null => {
   return Number.isNaN(ms) ? null : BigInt(Math.floor(ms / 1000));
 };
 
+/** The size of a name in UTF-8 bytes (the limit of the sealed note). */
+const nameBytes = (t: string) => new TextEncoder().encode(t.normalize('NFC').trim()).length;
+
+function nameError(t: string): string | null {
+  try {
+    checkVaultName(t);
+    return null;
+  } catch (e) {
+    return (e as Error).message.startsWith('The name has a control')
+      ? 'The name has a character that is not permitted (for example a line break).'
+      : 'The name is too long. Make it shorter.';
+  }
+}
+
 function usePayeeCheck(text: string): { ok: boolean; error: string | null } {
   const { session, noteKeys } = useApp();
   return useMemo(() => {
@@ -90,6 +104,8 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
   const [fromLink] = useState(() => readPayLink());
   const badLink = !fromLink && window.location.hash.startsWith('#pay/');
   const [payee, setPayee] = useState(fromLink ?? '');
+  const [name, setName] = useState('');
+  const nameProblem = nameError(name);
   const [colorHex, setColorHex] = useState<string | null>(null);
   const [amountText, setAmountText] = useState('');
   const [startNow, setStartNow] = useState(true);
@@ -126,6 +142,7 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
     const end = start === null ? null : periodSeconds !== null ? start + periodSeconds : fromLocalInput(endText);
     let problem: string | null = null;
     if (!payeeCheck.ok) problem = 'Add the payment address of the payee.';
+    else if (nameProblem) problem = nameProblem;
     else if (!token) problem = 'Choose a token.';
     else if (value === null || value === 0n) {
       const d = decimals(token.colorHex);
@@ -135,7 +152,7 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
     else if (periodSeconds !== null && periodSeconds === 0n) problem = 'Type the length of the release period.';
     else if (end === null || end <= start) problem = 'The end must be after the start.';
     return { value, start, end, problem };
-  }, [amountText, startNow, startText, periodSeconds, endText, payeeCheck.ok, token, parse, decimals, fmtWithSymbol]);
+  }, [amountText, startNow, startText, periodSeconds, endText, payeeCheck.ok, nameProblem, token, parse, decimals, fmtWithSymbol]);
 
   const create = () =>
     task.run(txSteps, async (progress) => {
@@ -149,7 +166,7 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
         providers,
         address,
         noteKey,
-        { payeeAddress: payee, colorHex: token.colorHex, amount: plan.value, start, end },
+        { payeeAddress: payee, colorHex: token.colorHex, amount: plan.value, start, end, name },
         progress,
       );
       forgetPayLink();
@@ -180,6 +197,14 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
                 setPayee(e.target.value);
                 if (!e.target.value.trim()) forgetPayLink();
               }} spellCheck={false} />
+          </Field>
+
+          <Field
+            label="Name (optional)"
+            error={nameProblem}
+            hint={`The payee sees this name too. It is encrypted, as the other terms of the vault. ${nameBytes(name)}/${VAULT_NAME_MAX}`}
+          >
+            <Input placeholder="For example: Rent, March" value={name} onChange={(e) => setName(e.target.value)} maxLength={VAULT_NAME_MAX} />
           </Field>
 
           <fieldset>
@@ -300,6 +325,7 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
           <Card className="lg:sticky lg:top-6">
             <h2 className="mb-3 font-semibold">Summary</h2>
             <dl className="divide-y divide-stone-100">
+              {name.trim() && !nameProblem && <Row label="Name">{checkVaultName(name)}</Row>}
               <Row label="Amount">{plan.value && token ? fmtWithSymbol(token.colorHex, plan.value) : '—'}</Row>
               <Row label="Token">{token ? <Token colorHex={token.colorHex} /> : '—'}</Row>
               <Row label="Starts">{plan.start ? (startNow ? 'Now' : dateTime(plan.start)) : '—'}</Row>
