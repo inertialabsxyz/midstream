@@ -16,7 +16,7 @@ import pino from 'pino';
 
 import { getConfig } from '../config.js';
 import { buildWallet, syncWallet, type MidnightWalletProvider } from '../wallet.js';
-import { buildProviders, type VaultsProviders } from '../providers.js';
+import { buildProviders, ephemeralStore, type VaultsProviders } from '../providers.js';
 import {
   CompiledDemoTokenContract,
   DEMO_TOKEN_DOMAIN,
@@ -66,7 +66,7 @@ describe('demo token (devnet)', () => {
   beforeAll(async () => {
     depositor = await open(TEST_WALLETS.depositor);
     payee = await open(TEST_WALLETS.payee);
-    providers = buildProviders(depositor, demoTokenZkConfigPath, config);
+    providers = buildProviders(depositor, demoTokenZkConfigPath, config, ephemeralStore());
   });
 
   afterAll(async () => {

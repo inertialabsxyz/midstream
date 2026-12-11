@@ -44,8 +44,8 @@ Medium** faults. The Critical fault (LP-01, F1 in `DESIGN.md`) is **fixed** in
 | LP-02 | A party can lock a private vault permanently with a note that has the same `rho` and `salt` | **High** | Yes | **Fixed** in `52502e3`. Verified |
 | LP-03 | The scan reports a payee vault that pays a different key, or that holds a worthless token | **High** | Yes | **Fixed** in `7362117`. Verified |
 | LP-04 | A payout to the other party cannot be built from the on-chain data: the zswap encryption keys are missing | Medium | Yes | **Fixed** in `a819b0d`. Verified in memory, not on devnet |
-| LP-05 | `encryptionKeysFromSeed` accepts a mnemonic and makes a key that anyone can calculate | Medium | Yes, if mnemonics are used | **Fixed** (not committed yet). Verified |
-| LP-06 | Secrets at rest: constant password, new store on each run, NIGHT vault key is not recoverable | Medium | Yes | Open |
+| LP-05 | `encryptionKeysFromSeed` accepts a mnemonic and makes a key that anyone can calculate | Medium | Yes, if mnemonics are used | **Fixed** in `42b117c`. Verified |
+| LP-06 | Secrets at rest: constant password, new store on each run, NIGHT vault key is not recoverable | Medium | Yes | **Fixed** (not committed yet). Verified in memory |
 | LP-07 | The shape of a cancel and of the last claim shows the state of the vault | Low | No | Open |
 | LP-08 | The scan can be made slow or can fail: spam, failed transactions, idle timeout | Low | No | Open |
 | LP-09 | The scan trusts the indexer for all the data that it checks | Low | No | Open |
@@ -121,6 +121,7 @@ These were given by the project owner or come from the project documents:
    shows the part of LP-05 that remains.
 8. After the LP-04 fix: new sim tests and the AUDIT-05 regression tests.
 9. After the LP-05 fix: all AUDIT-04 tests are regression tests.
+10. After the LP-06 fix: new sim tests and the AUDIT-06 regression tests.
 
 The devnet tests were not run. No finding depends on a real proof.
 
@@ -451,7 +452,7 @@ in memory. The sim does not check a coin ciphertext.
 | Severity | Medium (High if a mnemonic wallet is used) |
 | Demo blocker | Yes, if the demo uses `MIDNIGHT_PREPROD_MNEMONIC` |
 | Location | `contracts/private-vaults-delivery.ts:92` (`hexToBytes`), `:121` (`encryptionKeysFromSeed`) |
-| Status | **Fixed** in two steps: the strict `hexToBytes` in `d578785` (branch `main`), then the seed size check after `a819b0d` (not committed yet). Verified on 2026-12-11 |
+| Status | **Fixed** in two steps: the strict `hexToBytes` in `d578785` (branch `main`), then the seed size check in `42b117c`. Verified on 2026-12-11 |
 
 **Description.** A string seed goes through `Buffer.from(hex, 'hex')`. This
 function does not fail on a character that is not hex. It stops at the first
@@ -476,7 +477,7 @@ After `d578785`, a short seed was still accepted: the text `'ab'` gave a
 1-byte seed, and an empty `Uint8Array` gave the key of an empty seed. Anyone
 can calculate both keys.
 
-**Fix, part 2 (not committed yet).** `encryptionKeysFromSeed` throws for a
+**Fix, part 2 (`42b117c`).** `encryptionKeysFromSeed` throws for a
 seed with less than `MIN_SEED_SIZE` (32) bytes, as bytes or as hex text. A
 longer seed, for example a 64-byte BIP-39 seed, is accepted. For a text that
 is not hex, the error tells the user to give the BIP-39 seed bytes, not the
@@ -509,8 +510,8 @@ length error, which is safe, but the check must be explicit).
 |---|---|
 | Severity | Medium |
 | Demo blocker | Yes |
-| Location | `src/providers.ts:21-25`, `contracts/witnesses.ts:16-20` |
-| Status | Open |
+| Location | `src/providers.ts` (`buildProviders`, `ephemeralStore`), `contracts/witnesses.ts:32` (`vaultsSecretKeyFrom`), `ui/src/midnight/night-vault-api.ts`, `ui/src/components/NightVaultPanel.tsx` |
+| Status | **Fixed** in two steps: the browser store in `d578785` (branch `main`), then the Node.js store and the NIGHT key after `42b117c` (not committed yet). Verified on 2026-12-11 in memory |
 
 **Description.**
 
@@ -531,6 +532,52 @@ a key that the wallet derives). Use a fixed store name for each account.
 Derive the NIGHT vault secret from the wallet seed with HKDF and a domain
 label, as done for the X25519 key. Mark `src/providers.ts` as test code if it
 is not for the demo.
+
+**Fix, part 1 (`d578785`, branch `main`).** The browser apps (`ui/`, `app/`)
+have their own store: a fixed database name for each wallet account, a
+passphrase that the user types (checked for strength, kept in memory only),
+and a canary entry that finds an incorrect passphrase at unlock. This closes
+the first two items for the browser. But the NIGHT vault key in `ui/` was
+still random, and the recovery key file did not have it.
+
+**Fix, part 2 (not committed yet).**
+
+- `vaultsSecretKeyFrom(root)` (`contracts/witnesses.ts`) derives the
+  depositor key with HKDF-SHA256 and its own label
+  (`night-vault:depositor:v1`). The root must have 32 bytes or more: the
+  wallet seed in Node.js, or the note key in the browser.
+  `createVaultsPrivateState` has no random default key now: the caller must
+  give the key.
+- `ui/`: the NIGHT vault key comes from the note key, so the recovery key file
+  recovers both. The NIGHT tab asks for the note key first. A store with a
+  random key from an older version keeps that key (it is the only key that
+  cancels the old vaults), and the tab shows a warning that the recovery key
+  does not recover it (`depositorKeyIsRecoverable`). `app/` has no NIGHT
+  vault.
+- `src/providers.ts`: `buildProviders` requires the store name and password
+  (`PrivateStore`). There is no constant password in the code. The devnet
+  tests use `ephemeralStore()`: a new store with a strong random password,
+  checked with the `validatePassword` rule of midnight-js. The devnet NIGHT
+  test gives a random key with a "test only" comment, because its wallet can
+  come from a mnemonic (no seed bytes).
+
+**Verification.**
+
+- New sim tests ("depositor key and private store (LP-06)", 5 tests): the key
+  is the same for the same root and different for a different root; it is not
+  the root and not the note key of the same root; a short root and a key that
+  is not 32 bytes are refused; after the store is lost, a random key cannot
+  cancel and the key from the root can; `ephemeralStore` gives a new name and
+  a strong password each time.
+- AUDIT-06 (2 regression tests).
+- All 157 sim tests pass. The type checks of the root, `ui/` and `app/` pass.
+  `yarn.lock` does not change (`midnight-js-utils` 5.0.1 was in it already).
+  The devnet tests and the browser tool were not run.
+
+**Note.** With the note key, a person can now also cancel the NIGHT vaults of
+the user. A cancel pays the payee and the refund address in the vault, so it
+cannot take funds. The same person can already cancel the private vaults
+(the note opening is the authorization).
 
 ### LP-07. The shape of a cancel and of the last claim shows the state of the vault
 
@@ -742,7 +789,7 @@ Before the Preprod demo:
    is still open).
 5. Reject a non-hex or short seed in `encryptionKeysFromSeed` (LP-05, fixed).
 6. Fix the private state store and derive the NIGHT vault secret from the
-   seed (LP-06).
+   seed (LP-06, fixed).
 
 Before Mainnet: all the items above, then LP-07 to LP-16, a full devnet run,
 a second review of the changed circuits, and a review of the final DApp (the
@@ -760,7 +807,7 @@ npx vitest run src/test/audit-poc.sim.test.ts
 ```
 
 For a fixed finding, a test passes when the attack fails. All findings with a
-test (LP-01 to LP-05) are fixed, so all tests are regression tests.
+test (LP-01 to LP-06) are fixed, so all tests are regression tests.
 
 | Test | Finding | Before the fix | Now |
 |---|---|---|---|
@@ -775,7 +822,9 @@ test (LP-01 to LP-05) are fixed, so all tests are regression tests.
 | AUDIT-03 control: the correct vault is found | LP-03 | Pass | Pass |
 | AUDIT-04 a mnemonic is refused | LP-05 | Fail (same key for all) | Pass (fixed in `d578785`) |
 | AUDIT-04 a mnemonic that starts with hex letters is refused | LP-05 | Fail (1-byte seed) | Pass (fixed in `d578785`) |
-| AUDIT-04 a short seed (1 byte, or empty) is refused | LP-05 | Fail (accepted) | Pass (fixed, not committed) |
+| AUDIT-04 a short seed (1 byte, or empty) is refused | LP-05 | Fail (accepted) | Pass (fixed in `42b117c`) |
+| AUDIT-06 a depositor that lost its store cancels with the key from its root | LP-06 | Fail (random key lost) | Pass (fixed, not committed) |
+| AUDIT-06 `createVaultsPrivateState` has no random default key | LP-06 | Fail (random default) | Pass (fixed, not committed) |
 | AUDIT-05 the payee scan ignores an incorrect payee Zswap key | LP-04 | No check (vault shown) | Pass (fixed in `a819b0d`) |
 | AUDIT-05 the payee's own payout key comes from its wallet | LP-04 | Note key replaced it | Pass (fixed in `a819b0d`) |
 

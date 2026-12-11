@@ -12,6 +12,7 @@ import {
   PrivateVaultsContract,
   createPrivateVaultsPrivateState,
   createVaultsPrivateState,
+  vaultsSecretKeyFrom,
   encryptionKeysFromSeed,
   ledger,
   privateVaultsLedger,
@@ -215,5 +216,26 @@ describe('AUDIT-05 (fixed): a depositor cannot hide the payouts of the payee wit
     const n = note();
     const m = payoutEncKeyMappings(n, { payee: bytes32(), depositor: bytes32() }, { coinKey: PAYEE.coinKey.bytes, zswapEncKey: PAYEE_ZSWAP });
     expect(m.get(hex(PAYEE.coinKey.bytes))).toBe(hex(PAYEE_ZSWAP));
+  });
+});
+
+// LP-06 is fixed: the NIGHT vault depositor key comes from a root secret that
+// the user can recover. This is a regression test: it passes when the
+// depositor can cancel with only its root secret.
+describe('AUDIT-06 (fixed): the NIGHT vault depositor key is recoverable', () => {
+  it('a depositor that lost its store cancels with the key from its root secret', async () => {
+    const root = bytes32();
+    const payee = { bytes: bytes32() };
+    const refund = { bytes: bytes32() };
+    const sim = await Sim.deploy({ contract: new Contract(witnesses), ledger, privateState: createVaultsPrivateState(vaultsSecretKeyFrom(root)) });
+    const id = (await sim.at(T0).call('createVault', payee, refund, TOTAL, START, END)).result;
+    sim.privateState = createVaultsPrivateState(vaultsSecretKeyFrom(root)); // a new store, from the backup
+    const out = await sim.at(START + 100n).call('cancel', id, START + 100n);
+    expect(paidByAddress(out.effects)).toEqual({ [hex(payee.bytes)]: 100n, [hex(refund.bytes)]: 900n });
+  });
+
+  it('createVaultsPrivateState has no random default key', () => {
+    // @ts-expect-error the key is required
+    expect(() => createVaultsPrivateState()).toThrow();
   });
 });

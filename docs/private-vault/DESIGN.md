@@ -842,6 +842,17 @@ chain and no fee is lost.
 (`contracts/vaults.compact:59`). The vault id is in the hash, so two vaults of
 one depositor do not show the same key.
 
+The depositor secret key `sk` comes from a root secret that the user can
+recover: `sk = vaultsSecretKeyFrom(root) = HKDF-SHA256(root, info =
+"night-vault:depositor:v1")` (`contracts/witnesses.ts:32`). The root is the
+wallet seed in Node.js, and the note key of the private vault in the browser
+(`ui/`), which is in the recovery key file. If the store is lost, the root
+gives the same key, and the depositor can still cancel (`docs/AUDIT.md`,
+LP-06). `createVaultsPrivateState` has no random default key. The private
+state store has a password that the caller gives (`src/providers.ts`,
+`PrivateStore`); the tests use `ephemeralStore()`, a new store with a random
+password.
+
 ### 12.2 Swimlane
 
 ```mermaid

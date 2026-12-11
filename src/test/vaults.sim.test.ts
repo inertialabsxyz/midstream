@@ -8,7 +8,9 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { Contract, ledger, pureCircuits } from '../../contracts';
-import { createVaultsPrivateState, witnesses } from '../../contracts';
+import { createVaultsPrivateState, encryptionKeysFromSeed, vaultsSecretKeyFrom, witnesses } from '../../contracts';
+import { ephemeralStore } from '../providers.js';
+import { validatePassword } from '@midnight-ntwrk/midnight-js-utils';
 import { Sim, expectRejects, paidByAddress, unshieldedReceived } from './sim.js';
 
 const bytes32 = () => new Uint8Array(randomBytes(32));
@@ -272,5 +274,49 @@ describe('timed vault (in memory)', () => {
       const out = await sim.at(block).call('cancel', id, block - MAX_DELAY + 1n);
       expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 301n, [hex(REFUND)]: 699n });
     });
+  });
+});
+
+// docs/AUDIT.md, LP-06: the depositor key comes from a root secret that the
+// user can recover, and the store has no fixed password.
+describe('depositor key and private store (LP-06)', () => {
+  it('vaultsSecretKeyFrom gives the same 32-byte key for the same root, and a different key for a different root', () => {
+    const root = bytes32();
+    expect(vaultsSecretKeyFrom(root)).toEqual(vaultsSecretKeyFrom(root));
+    expect(vaultsSecretKeyFrom(root)).toHaveLength(32);
+    expect(vaultsSecretKeyFrom(bytes32())).not.toEqual(vaultsSecretKeyFrom(root));
+  });
+
+  it('the key is not the root, and not the note key of the same root', () => {
+    const root = bytes32();
+    expect(vaultsSecretKeyFrom(root)).not.toEqual(root);
+    expect(vaultsSecretKeyFrom(root)).not.toEqual(encryptionKeysFromSeed(root).secretKey);
+  });
+
+  it('refuses a root with less than 32 bytes, and a depositor key that is not 32 bytes', () => {
+    expect(() => vaultsSecretKeyFrom(new Uint8Array(31))).toThrow('32 bytes or more');
+    expect(() => createVaultsPrivateState(new Uint8Array(31))).toThrow('32 bytes');
+  });
+
+  it('after the private state is lost, the key from the same root cancels the vault', async () => {
+    const root = bytes32();
+    const sim = await Sim.deploy({ contract: new Contract(witnesses), ledger, privateState: createVaultsPrivateState(vaultsSecretKeyFrom(root)) });
+    const id = (await sim.at(T0).call('createVault', PAYEE, REFUND, TOTAL, START, END)).result;
+    // The store is lost. A random key cannot cancel.
+    sim.privateState = createVaultsPrivateState(bytes32());
+    await expectRejects(() => cancelAt(sim, id, START + 250n), 'Only the depositor can cancel');
+    // The key from the root (recovered from the backup) can.
+    sim.privateState = createVaultsPrivateState(vaultsSecretKeyFrom(root));
+    const out = await cancelAt(sim, id, START + 250n);
+    expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 250n, [hex(REFUND)]: 750n });
+  });
+
+  it('ephemeralStore gives a new name and a strong random password each time', () => {
+    const a = ephemeralStore();
+    const b = ephemeralStore();
+    expect(a.name).not.toBe(b.name);
+    expect(a.password).not.toBe(b.password);
+    expect(() => validatePassword(a.password)).not.toThrow();
+    expect(a.password).not.toBe('Vaults-Test-Password');
   });
 });
