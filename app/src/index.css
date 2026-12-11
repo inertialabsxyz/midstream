@@ -1,1 +1,97 @@
 @import "tailwindcss";
+
+/* The dark theme: the class "dark" on <html> (theme.ts sets it). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* The word mark "Midstream". The font is in the app (no font server). */
+  --font-brand: "Outfit", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* The page background. Light: #F8F7F2. Dark: black. */
+:root {
+  --app-bg: #f8f7f2;
+  --app-surface: #ffffff;
+  color-scheme: light;
+}
+html.dark {
+  --app-bg: #000000;
+  --app-surface: #111111;
+  color-scheme: dark;
+}
+body {
+  background-color: var(--app-bg);
+}
+
+/*
+ * The dark theme changes the colors, not the components. The components use
+ * Tailwind classes such as text-stone-600 and bg-teal-50. In dark:
+ *  - The stone (gray) scale is reversed: light grays become dark grays.
+ *  - bg-white (cards, inputs) becomes the dark surface. text-white stays white.
+ *  - The light tints of the other colors (50, 100, 200), which are
+ *    backgrounds and borders, become dark tints.
+ *  - The dark text of these colors (700 to 950) becomes light text.
+ * The buttons (bg-teal-700, bg-rose-600) do not change.
+ */
+html.dark {
+  --color-stone-50: oklch(14.7% 0.004 49.25);
+  --color-stone-100: oklch(21.6% 0.006 56.043);
+  --color-stone-200: oklch(26.8% 0.007 34.298);
+  --color-stone-300: oklch(37.4% 0.01 67.558);
+  --color-stone-400: oklch(44.4% 0.011 73.639);
+  --color-stone-500: oklch(65% 0.012 58);
+  --color-stone-600: oklch(74% 0.01 56.259);
+  --color-stone-700: oklch(86.9% 0.005 56.366);
+  --color-stone-800: oklch(92.3% 0.003 48.717);
+  --color-stone-900: oklch(97% 0.001 106.424);
+  --color-stone-950: oklch(98.5% 0.001 106.423);
+
+  --color-teal-50: oklch(25% 0.045 188);
+  --color-teal-200: oklch(34% 0.055 188);
+  --color-sky-50: oklch(24% 0.05 243);
+  --color-sky-200: oklch(39.1% 0.09 240.876);
+  --color-amber-50: oklch(24% 0.06 46);
+  --color-amber-200: oklch(41.4% 0.112 45.904);
+  --color-rose-50: oklch(24% 0.08 12);
+  --color-rose-200: oklch(41% 0.159 10.272);
+  --color-emerald-50: oklch(24% 0.045 170);
+  --color-emerald-200: oklch(37.8% 0.077 168.94);
+}
+
+@layer utilities {
+  .dark .bg-white {
+    background-color: var(--app-surface);
+  }
+  .dark .text-teal-700,
+  .dark .text-teal-800 {
+    color: var(--color-teal-300);
+  }
+  .dark .text-sky-700,
+  .dark .text-sky-800,
+  .dark .text-sky-950 {
+    /* Light sky (sky-200). Not the variable: the dark theme changes it. */
+    color: oklch(90.1% 0.058 230.902);
+  }
+  .dark .text-amber-800,
+  .dark .text-amber-950 {
+    color: oklch(92.4% 0.12 95.746);
+  }
+  .dark .text-rose-700,
+  .dark .text-rose-800,
+  .dark .text-rose-950 {
+    color: var(--color-rose-300);
+  }
+  .dark .text-emerald-800,
+  .dark .text-emerald-950 {
+    color: var(--color-emerald-300);
+  }
+  /* Overlays stay dark (the stone scale is reversed). */
+  .dark .bg-stone-900\/30,
+  .dark .bg-stone-900\/40,
+  .dark .backdrop\:bg-stone-900\/40::backdrop {
+    background-color: rgb(0 0 0 / 0.6);
+  }
+  .dark .ring-black\/10 {
+    --tw-ring-color: rgb(255 255 255 / 0.2);
+  }
+}

@@ -141,7 +141,7 @@ export function Modal({ open, title, onClose, children }: { open: boolean; title
       ref={ref}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
-      className="m-auto w-full max-w-lg rounded-2xl p-0 shadow-xl backdrop:bg-stone-900/40"
+      className="m-auto w-full max-w-lg rounded-2xl bg-white p-0 text-stone-900 shadow-xl backdrop:bg-stone-900/40"
     >
       <div className="p-6">
         <h2 className="mb-4 text-lg font-semibold">{title}</h2>

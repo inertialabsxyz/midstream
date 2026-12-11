@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@fontsource/outfit": "5.3.1",
     "@midnight-ntwrk/midnight-js-contracts": "5.0.1",
     "@midnight-ntwrk/midnight-js-dapp-connector-proof-provider": "5.0.1",
     "@midnight-ntwrk/midnight-js-fetch-zk-config-provider": "5.0.1",

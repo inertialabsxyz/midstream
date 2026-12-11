@@ -18,7 +18,7 @@ export function ReceivePage() {
   const share = async () => {
     try {
       await navigator.share({
-        title: 'Pay me with midstream',
+        title: 'Pay me with Midstream',
         text: 'Open this link to make a private payment vault for me.',
         url: link,
       });

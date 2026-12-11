@@ -12,6 +12,7 @@ import { addNoteKeys, backupText, parseBackup } from '../midnight/note-key';
 import { DEFAULT_PROOF_SERVER_URL, type ProvingMode } from '../midnight/providers';
 import { normalizeContractAddress, parseTokenColors } from '../midnight/settings';
 import { NETWORKS } from '../midnight/wallet';
+import { useTheme, type ThemeChoice } from '../theme';
 
 export function SettingsPage() {
   return (
@@ -23,9 +24,36 @@ export function SettingsPage() {
         <TokenNames />
         <RecoveryKey />
         <ProofSettings />
+        <Appearance />
         <About />
       </div>
     </>
+  );
+}
+
+function Appearance() {
+  const { choice, setChoice } = useTheme();
+  const options: [ThemeChoice, string][] = [
+    ['system', 'Same as this computer'],
+    ['light', 'Light'],
+    ['dark', 'Dark'],
+  ];
+  return (
+    <Section title="Appearance" description="The theme is kept in this browser.">
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Theme">
+        {options.map(([id, label]) => (
+          <button
+            key={id}
+            role="radio"
+            aria-checked={choice === id}
+            className={`rounded-xl border px-3.5 py-2 text-sm font-medium ${choice === id ? 'border-teal-700 bg-teal-700 text-white' : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'}`}
+            onClick={() => setChoice(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </Section>
   );
 }
 

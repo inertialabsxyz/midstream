@@ -22,6 +22,7 @@ import { NewVaultPage } from './pages/NewVaultPage';
 import { ReceivePage } from './pages/ReceivePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WalletButton } from './components/WalletPanel';
+import { Logo, ThemeButton, Wordmark } from './components/Brand';
 
 export function App() {
   const [connected, setConnected] = useState<Session | null>(null);
@@ -43,7 +44,10 @@ export function App() {
     );
   }
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-12">
+    <div className="relative flex min-h-screen flex-col items-center justify-center px-4 py-12">
+      <div className="absolute right-4 top-4">
+        <ThemeButton />
+      </div>
       <div className="w-full max-w-md space-y-6">
         <Brand />
         {!connected ? (
@@ -58,8 +62,12 @@ export function App() {
 
 const Brand = () => (
   <div className="text-center">
-    <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-700 text-xl font-bold text-white">lp</div>
-    <h1 className="text-3xl font-semibold tracking-tight">midstream</h1>
+    <div className="mb-3 flex justify-center">
+      <Logo size={56} />
+    </div>
+    <h1 className="text-4xl">
+      <Wordmark />
+    </h1>
     <p className="mt-2 text-stone-600">Private payments that release a little at a time.</p>
   </div>
 );
@@ -188,7 +196,7 @@ function Unlock({
         <h2 className="text-lg font-semibold">{isNew ? 'Protect this browser' : 'Welcome back'}</h2>
         <p className="mt-1 text-sm text-stone-600">
           {isNew
-            ? 'Your passphrase makes the key that finds your private vaults, and it protects the data in this browser. Use 16 or more characters, with letters, digits and symbols. Used midstream before with this wallet? Type the same passphrase: it finds your vaults again.'
+            ? 'Your passphrase makes the key that finds your private vaults, and it protects the data in this browser. Use 16 or more characters, with letters, digits and symbols. Used Midstream before with this wallet? Type the same passphrase: it finds your vaults again.'
             : 'Type your passphrase to open your vaults.'}
         </p>
       </div>
@@ -268,8 +276,8 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-3">
           <div className="flex items-center gap-6">
             <button className="flex items-center gap-2" onClick={() => go('vaults')}>
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-700 text-sm font-bold text-white">lp</span>
-              <span className="font-semibold">midstream</span>
+              <Logo size={32} />
+              <Wordmark className="text-xl" />
             </button>
             <nav className="flex gap-1" aria-label="Main">
               {PAGES.map((p) => (
@@ -284,7 +292,8 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
               ))}
             </nav>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
+            <ThemeButton />
             <WalletButton />
             <Button variant="secondary" size="sm" onClick={onSignOut}>
               Lock
