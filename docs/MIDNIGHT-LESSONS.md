@@ -287,6 +287,14 @@ in fees for each call. We did not use it.
   wrong result) if they do not agree, and run it again.
 - A subscription that stops after a fixed idle time can give an incomplete
   list on a slow indexer.
+- **`levelPrivateStateProvider` has two levels: private state and signing
+  keys.** `privateStateStoreName` names only the first. The signing key
+  level has the default name `signing-keys` for all stores of an account, in
+  the same database, and it keeps the password of the first store that
+  used it. Thus two stores of one account with different passwords fail
+  with "The password does not match this store" (`wrong-key`). With a
+  separate password for each store, also set `signingKeyStoreName` for each
+  store (see `src/providers.ts`).
 
 ---
 

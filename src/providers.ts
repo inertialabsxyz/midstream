@@ -53,6 +53,12 @@ export function buildProviders(
     return {
         privateStateProvider: levelPrivateStateProvider({
             privateStateStoreName: store.name,
+            // The signing keys have their own level. Its default name
+            // ('signing-keys') is the same for all stores of an account, and
+            // the level keeps the password of the first store that used it.
+            // Thus a second store with a different password fails with "The
+            // password does not match this store". One level for each store.
+            signingKeyStoreName: `${store.name}-signing-keys`,
             privateStoragePasswordProvider: () => store.password,
             accountId: wallet.getCoinPublicKey(),
         }),
