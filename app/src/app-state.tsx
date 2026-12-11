@@ -23,6 +23,9 @@ type Ctx = {
   setNoteKey: (k: EncryptionKeys) => void;
   contractAddress: string | null;
   setContractAddress: (a: string | null) => void;
+  /** The token colors (hex) that the user accepts as a payee (Settings). */
+  acceptedTokens: string[];
+  setAcceptedTokens: (colors: string[]) => void;
   /** The providers for the private vault contract. */
   providers: () => Promise<AnyProviders>;
   /** The providers, after a check that the contract exists and the private state is ready. */
@@ -62,6 +65,7 @@ export function AppStateProvider({
   );
   const [noteKey, setNoteKey] = useState(initialKey);
   const [contractAddress, setAddress] = useState(() => settings.contractAddress.get(session.networkId));
+  const [acceptedTokens, setTokens] = useState(() => settings.acceptedTokens.get(session.networkId));
   const [vaults, setVaults] = useState<VaultsState>({ list: null, loading: false, error: null, at: null });
 
   // One set of providers for each session (a new session after a change of the proof settings).
@@ -87,6 +91,14 @@ export function AppStateProvider({
     [session.networkId],
   );
 
+  const setAcceptedTokens = useCallback(
+    (colors: string[]) => {
+      settings.acceptedTokens.set(session.networkId, colors);
+      setTokens(colors);
+    },
+    [session.networkId],
+  );
+
   const contractProviders = useCallback(async () => {
     if (!contractAddress) throw new Error('Set the contract address in Settings first.');
     const p = await providers();
@@ -99,16 +111,20 @@ export function AppStateProvider({
   const refreshVaults = useCallback(async () => {
     if (!contractAddress) return;
     const id = ++scanId.current;
+    if (acceptedTokens.length === 0) {
+      setVaults({ list: null, loading: false, error: 'Choose the tokens that you accept as a payee in Settings. Then the app can find your vaults.', at: null });
+      return;
+    }
     setVaults((v) => ({ ...v, loading: true, error: null }));
     try {
       const p = await providers();
-      const found = await findVaults(session, p, contractAddress, noteKey);
+      const found = await findVaults(session, p, contractAddress, noteKey, acceptedTokens);
       if (id === scanId.current) setVaults({ list: toViews(session, found), loading: false, error: null, at: Date.now() });
     } catch (e) {
       console.error(e);
       if (id === scanId.current) setVaults((v) => ({ ...v, loading: false, error: errorText(e) }));
     }
-  }, [contractAddress, providers, session, noteKey]);
+  }, [contractAddress, providers, session, noteKey, acceptedTokens]);
 
   useEffect(() => {
     void refreshVaults();
@@ -124,12 +140,28 @@ export function AppStateProvider({
       setNoteKey,
       contractAddress,
       setContractAddress,
+      acceptedTokens,
+      setAcceptedTokens,
       providers,
       contractProviders,
       vaults,
       refreshVaults,
     }),
-    [session, setProving, backedUp, setBackedUp, noteKey, contractAddress, setContractAddress, providers, contractProviders, vaults, refreshVaults],
+    [
+      session,
+      setProving,
+      backedUp,
+      setBackedUp,
+      noteKey,
+      contractAddress,
+      setContractAddress,
+      acceptedTokens,
+      setAcceptedTokens,
+      providers,
+      contractProviders,
+      vaults,
+      refreshVaults,
+    ],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

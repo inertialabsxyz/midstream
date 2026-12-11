@@ -43,6 +43,11 @@ const PAYEE = { coinKey: { bytes: bytes32() }, encKey: payeeKeys.publicKey };
 const DEPOSITOR = { coinKey: { bytes: bytes32() }, encKey: depositorKeys.publicKey };
 const COLOR = bytes32();
 
+// What each party scans with: its X25519 keys, its coin key, and the token it accepts as a payee.
+const PAYEE_ID = { keys: payeeKeys, coinKey: PAYEE.coinKey.bytes, acceptedColors: [COLOR] };
+const DEPOSITOR_ID = { keys: depositorKeys, coinKey: DEPOSITOR.coinKey.bytes, acceptedColors: [COLOR] };
+const OUTSIDER_ID = { keys: outsiderKeys, coinKey: bytes32(), acceptedColors: [COLOR] };
+
 const T0 = 1_800_000_000n;
 const START = T0 + 100n;
 const END = START + 1000n;
@@ -224,7 +229,7 @@ describe('delivery (contract and scan)', () => {
     const sim = await deploy();
     const n = newNote();
     const { ledger } = await create(sim, n);
-    const found = scanInbox(ledger, payeeKeys, sim.address);
+    const found = scanInbox(ledger, PAYEE_ID, sim.address);
     expect(found).toHaveLength(1);
     expect(found[0]!.role).toBe('payee');
     expect(found[0]!.note).toEqual(n);
@@ -239,7 +244,7 @@ describe('delivery (contract and scan)', () => {
     const n = newNote();
     const zswapKeys = { payee: bytes32(), depositor: bytes32() };
     const { ledger } = await create(sim, n, sealNote(n, sim.address, zswapKeys));
-    expect(scanInbox(ledger, payeeKeys, sim.address)).toEqual([
+    expect(scanInbox(ledger, PAYEE_ID, sim.address)).toEqual([
       { commitment: privateVaultsPureCircuits.noteCommitment(n), note: n, role: 'payee', zswapKeys },
     ]);
   });
@@ -247,7 +252,7 @@ describe('delivery (contract and scan)', () => {
   it('an outsider finds nothing', async () => {
     const sim = await deploy();
     const { ledger } = await create(sim, newNote());
-    expect(scanInbox(ledger, outsiderKeys, sim.address)).toEqual([]);
+    expect(scanInbox(ledger, OUTSIDER_ID, sim.address)).toEqual([]);
   });
 
   it('ignores a vault with garbage, a short blob, or the blob of a different note, and does not fail', async () => {
@@ -261,7 +266,7 @@ describe('delivery (contract and scan)', () => {
     // A valid blob, but for a different note than the commitment of its key.
     const { ledger } = await create(sim, newNote(), sealNote(newNote(), sim.address));
     expect(ledger.inbox.size()).toBe(4n);
-    const found = scanInbox(ledger, payeeKeys, sim.address);
+    const found = scanInbox(ledger, PAYEE_ID, sim.address);
     expect(found.map((f) => f.note)).toEqual([good]);
   });
 
@@ -272,10 +277,72 @@ describe('delivery (contract and scan)', () => {
     let ledger = sim.ledger();
     for (const n of notes) ledger = (await create(sim, n)).ledger;
     sim.privateState = createPrivateVaultsPrivateState();
-    const found = scanInbox(ledger, depositorKeys, sim.address);
+    const found = scanInbox(ledger, DEPOSITOR_ID, sim.address);
     expect(found.every((f) => f.role === 'depositor')).toBe(true);
     expect(found.map((f) => f.note.total).sort()).toEqual([100n, 200n, 300n, 400n]);
     // The payee of two of them finds only those two.
-    expect(scanInbox(ledger, payeeKeys, sim.address).map((f) => f.note.total).sort()).toEqual([100n, 300n]);
+    expect(scanInbox(ledger, PAYEE_ID, sim.address).map((f) => f.note.total).sort()).toEqual([100n, 300n]);
+  });
+});
+
+// docs/AUDIT.md, LP-03: a role needs both keys of the party, and a payee vault
+// must hold a token that the party accepts.
+describe('scan identity checks (LP-03)', () => {
+  it('ignores a vault with the payee X25519 key and a different payout coin key', async () => {
+    const sim = await deploy();
+    const spoof = { ...newNote(), payee: { coinKey: DEPOSITOR.coinKey, encKey: PAYEE.encKey } };
+    const { ledger } = await create(sim, spoof);
+    expect(scanInbox(ledger, PAYEE_ID, sim.address)).toEqual([]);
+  });
+
+  it('ignores a vault with the payee coin key and a different X25519 key', async () => {
+    const sim = await deploy();
+    // The payee can read it (it is sealed to the depositor key, which is the payee's), but no role has both payee keys.
+    const odd = {
+      ...newNote(),
+      payee: { coinKey: PAYEE.coinKey, encKey: outsiderKeys.publicKey },
+      depositor: { coinKey: DEPOSITOR.coinKey, encKey: PAYEE.encKey },
+    };
+    const { ledger } = await create(sim, odd);
+    expect(scanInbox(ledger, PAYEE_ID, sim.address)).toEqual([]);
+  });
+
+  it('ignores a vault that names the depositor X25519 key with a different refund coin key', async () => {
+    const sim = await deploy();
+    const spoof = { ...newNote(), depositor: { coinKey: { bytes: bytes32() }, encKey: DEPOSITOR.encKey } };
+    const { ledger } = await create(sim, spoof);
+    expect(scanInbox(ledger, DEPOSITOR_ID, sim.address)).toEqual([]);
+    // The payee keys are correct, so the payee still finds it.
+    expect(scanInbox(ledger, PAYEE_ID, sim.address)).toHaveLength(1);
+  });
+
+  it('ignores a payee vault of a token that the payee does not accept, and finds it when the payee accepts it', async () => {
+    const sim = await deploy();
+    const other = bytes32();
+    const n = { ...newNote(), coin: simCoin(1000n, other) };
+    const { ledger } = await create(sim, n);
+    expect(scanInbox(ledger, PAYEE_ID, sim.address)).toEqual([]);
+    expect(scanInbox(ledger, { ...PAYEE_ID, acceptedColors: [COLOR, other] }, sim.address).map((f) => f.note)).toEqual([n]);
+  });
+
+  it('finds a depositor vault of any token: the depositor chose it', async () => {
+    const sim = await deploy();
+    const n = { ...newNote(), coin: simCoin(1000n, bytes32()) };
+    const { ledger } = await create(sim, n);
+    expect(scanInbox(ledger, DEPOSITOR_ID, sim.address).map((f) => [f.role, f.note])).toEqual([['depositor', n]]);
+  });
+
+  it('refuses an empty list of accepted colors and a coin key that is not 32 bytes', async () => {
+    const sim = await deploy();
+    const { ledger } = await create(sim, newNote());
+    expect(() => scanInbox(ledger, { ...PAYEE_ID, acceptedColors: [] }, sim.address)).toThrow('acceptedColors is empty');
+    expect(() => scanInbox(ledger, { ...PAYEE_ID, coinKey: new Uint8Array(31) }, sim.address)).toThrow('32 bytes');
+  });
+
+  it('finds a vault in which the party is both payee and depositor, as payee', async () => {
+    const sim = await deploy();
+    const self = { ...newNote(), depositor: PAYEE };
+    const { ledger } = await create(sim, self);
+    expect(scanInbox(ledger, PAYEE_ID, sim.address).map((f) => f.role)).toEqual(['payee']);
   });
 });

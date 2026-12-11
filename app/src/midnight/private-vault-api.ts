@@ -91,9 +91,24 @@ export async function createVault(
   return { txId: res.public.txId, note };
 }
 
-/** Finds the vaults of the user from the chain, and follows each to its current note. */
-export const findVaults = (s: Session, providers: AnyProviders, address: string, keys: EncryptionKeys): Promise<ChainVault[]> =>
-  findVaultsOnChain(providers.publicDataProvider, s.indexerWsUri, address, keys);
+/**
+ * Finds the vaults of the user from the chain, and follows each to its current
+ * note. A vault is the user's only if it has both keys of the user (the note
+ * key and the wallet coin key) in one role. A vault in which the user is the
+ * payee must hold a token in `acceptedColorsHex` (docs/AUDIT.md, LP-03).
+ */
+export const findVaults = (
+  s: Session,
+  providers: AnyProviders,
+  address: string,
+  keys: EncryptionKeys,
+  acceptedColorsHex: readonly string[],
+): Promise<ChainVault[]> =>
+  findVaultsOnChain(providers.publicDataProvider, s.indexerWsUri, address, {
+    keys,
+    coinKey: hexToBytes(s.coinPublicKey),
+    acceptedColors: acceptedColorsHex.map(hexToBytes),
+  });
 
 /**
  * The encryption key of each coin public key that can get a payout

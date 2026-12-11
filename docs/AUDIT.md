@@ -31,20 +31,20 @@ Medium** faults. The Critical fault (LP-01, F1 in `DESIGN.md`) is **fixed** in
 `54bd03a`. The two High faults were not known to the project documents:
 
 1. A party can **lock a vault permanently** for a very small cost, because the
-   nullifier is not bound to the note (LP-02). **Fixed** after `0721804`
-   (not committed yet).
+   nullifier is not bound to the note (LP-02). **Fixed** in `52502e3`.
 2. The **chain scan accepts a false vault** as a payment to the payee: the
-   payout key and the token are not checked (LP-03).
+   payout key and the token are not checked (LP-03). **Fixed** after
+   `d578785` (not committed yet).
 
 ### 1.1 Findings
 
 | ID | Title | Severity | Demo blocker | Status |
 |---|---|---|---|---|
 | LP-01 | A depositor cancels with an old `now` and takes what is due to the payee (both vaults) | **Critical** | Yes | **Fixed** in `54bd03a`. Verified |
-| LP-02 | A party can lock a private vault permanently with a note that has the same `rho` and `salt` | **High** | Yes | **Fixed** (not committed yet). Verified |
-| LP-03 | The scan reports a payee vault that pays a different key, or that holds a worthless token | **High** | Yes | Open |
+| LP-02 | A party can lock a private vault permanently with a note that has the same `rho` and `salt` | **High** | Yes | **Fixed** in `52502e3`. Verified |
+| LP-03 | The scan reports a payee vault that pays a different key, or that holds a worthless token | **High** | Yes | **Fixed** (not committed yet). Verified |
 | LP-04 | A payout to the other party cannot be built from the on-chain data: the zswap encryption keys are missing | Medium | Yes | Open |
-| LP-05 | `encryptionKeysFromSeed` accepts a mnemonic and makes a key that anyone can calculate | Medium | Yes, if mnemonics are used | Open |
+| LP-05 | `encryptionKeysFromSeed` accepts a mnemonic and makes a key that anyone can calculate | Medium | No (a mnemonic is refused now) | **Partly fixed** in `d578785`. A short seed is still accepted |
 | LP-06 | Secrets at rest: constant password, new store on each run, NIGHT vault key is not recoverable | Medium | Yes | Open |
 | LP-07 | The shape of a cancel and of the last claim shows the state of the vault | Low | No | Open |
 | LP-08 | The scan can be made slow or can fail: spam, failed transactions, idle timeout | Low | No | Open |
@@ -114,8 +114,11 @@ These were given by the project owner or come from the project documents:
    (`src/test/audit-poc.sim.test.ts`).
 5. After the rebase (`54bd03a`): a re-run of the tests. LP-01 is fixed, and its
    tests are now regression tests.
-6. After the LP-02 fix: the AUDIT-02 tests are regression tests. The tests for
-   LP-03 and LP-05 show that those faults are still present.
+6. After the LP-02 fix: the AUDIT-02 tests are regression tests.
+7. After the merge of `main` (`d578785`) and the LP-03 fix: the AUDIT-03
+   tests are regression tests. The `main` branch made `hexToBytes` strict, so
+   the AUDIT-04 mnemonic tests are regression tests too. One AUDIT-04 test
+   shows the part of LP-05 that remains.
 
 The devnet tests were not run. No finding depends on a real proof.
 
@@ -204,7 +207,7 @@ vaults in it.
 | Severity | **High** |
 | Demo blocker | Yes |
 | Location | `contracts/private-vaults.compact:102-104` (`noteNullifier`), `:140-142` (`spendNote`), `:160-170` (`createVault`) |
-| Status | **Fixed** in the working tree after `0721804` (not committed yet). Verified on 2026-12-10 |
+| Status | **Fixed** in `52502e3`. Verified on 2026-12-10 |
 
 **Description.** The nullifier is `H("private-vault:nullifier", rho, salt)`.
 It does not depend on the rest of the note. `createVault` accepts any `rho` and
@@ -276,8 +279,8 @@ value that both notes have.
 |---|---|
 | Severity | **High** |
 | Demo blocker | Yes |
-| Location | `contracts/private-vaults-delivery.ts:259-276` (`scanInbox`), `src/private-vault-scan.ts:241-263` (`findVaultsOnChain`) |
-| Status | Open. The threat model (3.4) says "the payee must not think that a payment is made until its scan finds and verifies the vault", but the scan does not verify the items below |
+| Location | `contracts/private-vaults-delivery.ts:368-389` (`scanInbox`), `src/private-vault-scan.ts:260` (`findVaultsOnChain`) |
+| Status | **Fixed** in the working tree after `d578785` (not committed yet). Verified on 2026-12-11 |
 
 **Description.** `scanInbox` sets `role = 'payee'` when
 `note.payee.encKey` is the X25519 key of the party. It does not check
@@ -292,8 +295,43 @@ depositor makes a correct vault, but with a token that it minted itself (the
 demo token, or any token that it controls). In both cases, the payee thinks
 that it is paid and delivers its work.
 
-**Evidence.** `AUDIT-03` (two tests) pass: the scan returns `role: 'payee'`,
-and a claim by the payee with the found note pays the depositor's coin key.
+**Evidence.** Up to `d578785`, the scan returned `role: 'payee'` for the
+false vault, and a claim by the payee with the found note paid the
+depositor's coin key. A vault of any token was also found.
+
+**Verification of the fix.**
+
+- `scanInbox` and `findVaultsOnChain` take a `ScanIdentity`: the X25519 keys,
+  the coin public key of the party, and `acceptedColors`. `roleOf`
+  (`contracts/private-vaults-delivery.ts:346`) gives a role only when **both**
+  keys of that role are the keys of the party. A vault in which the party is
+  the payee, of a token that is not in `acceptedColors`, is ignored. The
+  depositor role has no token check, because the depositor chose the token.
+  An empty `acceptedColors`, or a coin key that is not 32 bytes, makes the
+  scan throw. It does not silently accept nothing.
+- The callers give the accepted tokens:
+  - `ui/` (developer tool): the demo token that the tool was set up with. With
+    no demo token, the scan stops with a message.
+  - `app/` (midstream): a new Settings section "Accepted tokens", for each
+    network. The default comes from `VITE_ACCEPTED_TOKENS`. With an empty
+    list, the vault list shows a message that points to Settings.
+  - The devnet tests and the privacy test: the wallet coin key and the demo
+    token color.
+- The AUDIT-03 tests are now regression tests: the false payee vault and the
+  vault of an unknown token are ignored. A control vault is found.
+- New sim tests ("scan identity checks (LP-03)"): only the X25519 key agrees,
+  only the coin key agrees, a false depositor vault, an unknown token (found
+  when the party accepts it), a depositor vault of any token, the input
+  checks, and a vault in which the party is both payee and depositor.
+- All 135 sim tests pass. The type checks of the root, `ui/` and `app/` pass.
+  The contract does not change, so there is no new deploy. The devnet tests
+  and the two apps were not run.
+
+**Remaining action.** The DApp must still show the terms of a found vault
+(total, `start`, `end`, token, other party) before the user trusts it. The
+scan cannot know what the parties agreed. The app shows a token only as a
+color and a short name (`Token 1a2b3c`). Give the accepted tokens real names
+in the app, so that a user can tell them apart.
 
 **Recommendation.**
 
@@ -356,8 +394,8 @@ all parties (`encryptionKeys(payee, depositor, outsider)` in
 |---|---|
 | Severity | Medium (High if a mnemonic wallet is used) |
 | Demo blocker | Yes, if the demo uses `MIDNIGHT_PREPROD_MNEMONIC` |
-| Location | `contracts/private-vaults-delivery.ts:74`, `:84-88` |
-| Status | Open |
+| Location | `contracts/private-vaults-delivery.ts:92` (`hexToBytes`), `:108` (`encryptionKeysFromSeed`) |
+| Status | **Partly fixed** in `d578785` (branch `main`). Checked on 2026-12-11 |
 
 **Description.** A string seed goes through `Buffer.from(hex, 'hex')`. This
 function does not fail on a character that is not hex. It stops at the first
@@ -371,8 +409,18 @@ The project supports mnemonics (`WalletSecret` in `src/wallet.ts:18`,
 `.env.preprod.example`). The tests use only hex seeds, so they do not find
 this.
 
-**Evidence.** `AUDIT-04` (two tests) pass: two different mnemonics give the
-same key, which is the key of an empty seed.
+**Evidence.** Up to `52502e3`, two different mnemonics gave the same key,
+which is the key of an empty seed.
+
+**Status after `d578785`.** `hexToBytes` now throws for a text that is not
+hex, or that has an odd length. Thus a mnemonic is refused ("Not a hex
+string"). The two AUDIT-04 mnemonic tests are now regression tests.
+
+The rest is still open: `encryptionKeysFromSeed` accepts a seed of any
+length. The text `'ab'` gives a 1-byte seed, and an empty `Uint8Array` gives
+the key of an empty seed. Anyone can calculate both keys. The third AUDIT-04
+test shows this. The browser app does not use this function (it makes a
+random key), so the risk is in the Node.js code and the tests.
 
 **Recommendation.** Accept only a `Uint8Array` of 32 bytes or more (or 64 hex
 characters, checked with `/^[0-9a-f]{64,}$/i`). Throw for anything else. For a
@@ -613,10 +661,11 @@ Before the Preprod demo:
 
 1. Deploy only a contract built from `54bd03a` or later (LP-01, fixed).
 2. Bind the nullifier to the commitment (LP-02, fixed).
-3. Check both keys of the role and the token color in the scan (LP-03).
+3. Check both keys of the role and the token color in the scan (LP-03, fixed).
 4. Put the zswap encryption keys in the note and the address, and test the
    cross-party payouts with on-chain data only (LP-04).
-5. Reject a non-hex seed in `encryptionKeysFromSeed` (LP-05).
+5. Reject a non-hex seed in `encryptionKeysFromSeed` (LP-05, partly fixed: also
+   require 32 bytes or more).
 6. Fix the private state store and derive the NIGHT vault secret from the
    seed (LP-06).
 
@@ -635,21 +684,23 @@ make compile-fast
 npx vitest run src/test/audit-poc.sim.test.ts
 ```
 
-For LP-03 and LP-05, a test passes when the fault is present. For LP-01 and
-LP-02 (fixed), a test passes when the attack fails.
+For a fixed finding, a test passes when the attack fails. The last AUDIT-04
+test passes while the open part of LP-05 is present.
 
-| Test | Finding | On `a591deb` | On `54bd03a` |
+| Test | Finding | Before the fix | Now |
 |---|---|---|---|
 | AUDIT-01 private vault: attack with `now = start` is rejected | LP-01 | Fail (attack worked) | Pass (fixed) |
 | AUDIT-01 private vault: `block - 600` rejected, `block - 599` pays 301 / 699 | LP-01 | Fail | Pass |
 | AUDIT-01 NIGHT vault: attack with `now = start` is rejected | LP-01 | Fail (attack worked) | Pass (fixed) |
 | AUDIT-01 NIGHT vault: `block - 600` rejected, `block - 599` pays 301 / 699 | LP-01 | Fail | Pass |
-| AUDIT-02 a 1-unit vault B with A's `rho`/`salt` does not lock A | LP-02 | Fail (vault locked) | Fail (vault locked). Pass after the LP-02 fix |
-| AUDIT-02 the same attack on a later note does not lock it | LP-02 | Fail (vault locked) | Fail (vault locked). Pass after the LP-02 fix |
-| AUDIT-03 payee role for a vault that pays the depositor | LP-03 | Pass (fault) | Pass (fault) |
-| AUDIT-03 any token color is accepted | LP-03 | Pass (fault) | Pass (fault) |
-| AUDIT-04 two mnemonics give the same key | LP-05 | Pass (fault) | Pass (fault) |
-| AUDIT-04 a mnemonic that starts with hex letters gives 1 byte | LP-05 | Pass (fault) | Pass (fault) |
+| AUDIT-02 a 1-unit vault B with A's `rho`/`salt` does not lock A | LP-02 | Fail (vault locked) | Pass (fixed in `52502e3`) |
+| AUDIT-02 the same attack on a later note does not lock it | LP-02 | Fail (vault locked) | Pass (fixed in `52502e3`) |
+| AUDIT-03 a vault that pays the depositor is not found as a payee vault | LP-03 | Fail (found as payee) | Pass (fixed, not committed) |
+| AUDIT-03 a vault of a token that the payee does not accept is not found | LP-03 | Fail (found) | Pass (fixed, not committed) |
+| AUDIT-03 control: the correct vault is found | LP-03 | Pass | Pass |
+| AUDIT-04 a mnemonic is refused | LP-05 | Fail (same key for all) | Pass (fixed in `d578785`) |
+| AUDIT-04 a mnemonic that starts with hex letters is refused | LP-05 | Fail (1-byte seed) | Pass (fixed in `d578785`) |
+| AUDIT-04 a short seed is still accepted | LP-05 | Pass (fault) | Pass (fault, open) |
 
 When a fault is fixed, change its test to expect the correct behaviour, and
 keep it as a regression test.

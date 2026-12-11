@@ -322,17 +322,57 @@ export const openSealed = (blob: Uint8Array, secretKey: Uint8Array, contractAddr
 /** A vault that a scan found: the first note, its commitment and, in format 0x02, the Zswap keys. */
 export type FoundVault = { commitment: Uint8Array; note: Note; role: 'payee' | 'depositor'; zswapKeys?: ZswapKeys };
 
+/** What a party scans the inbox with. */
+export type ScanIdentity = {
+  /** The X25519 keys of the party (the note key). */
+  keys: EncryptionKeys;
+  /** The coin public key of the party's wallet (32 bytes). The payouts of its role go to this key. */
+  coinKey: Uint8Array;
+  /**
+   * The token colors (32 bytes each) that the party accepts as a PAYEE. A
+   * vault in which the party is the payee, of a different token, is ignored.
+   * It must not be empty. It does not apply to the depositor role: the
+   * depositor chose the token.
+   */
+  acceptedColors: readonly Uint8Array[];
+};
+
 /**
- * Scans the inbox of the ledger with one secret key. Gives each note that
- * decrypts, opens the commitment of its key, and is a leaf of `notes`. Each
- * other entry is ignored, also an entry that is not a valid blob.
+ * The role of the party in `note`, or undefined. A role needs BOTH keys of
+ * that role: the X25519 key (which only lets the party read the note) and the
+ * coin key (which gets the payouts). A note that has only one of them is not
+ * for this party (docs/AUDIT.md, LP-03).
  */
-export const scanInbox = (ledger: Ledger, keys: EncryptionKeys, contractAddress: string): FoundVault[] => {
+const roleOf = (note: Note, id: ScanIdentity): FoundVault['role'] | undefined => {
+  const is = (p: Note['payee']) => equal(p.encKey, id.keys.publicKey) && equal(p.coinKey.bytes, id.coinKey);
+  if (is(note.payee)) return 'payee';
+  if (is(note.depositor)) return 'depositor';
+  return undefined;
+};
+
+/**
+ * Scans the inbox of the ledger for the vaults of one party. Gives each note
+ * that:
+ *
+ *  - decrypts with the X25519 secret key of the party,
+ *  - opens the commitment of its key, and is a leaf of `notes`,
+ *  - has both keys of the party (coin key and X25519 key) in one role,
+ *  - for the payee role: holds a token in `acceptedColors`.
+ *
+ * Each other entry is ignored, also an entry that is not a valid blob.
+ *
+ * The DApp must still show the terms of each found vault to the user (total,
+ * start, end, token, and the other party) before the user trusts it. The scan
+ * does not know what the parties agreed.
+ */
+export const scanInbox = (ledger: Ledger, id: ScanIdentity, contractAddress: string): FoundVault[] => {
+  if (id.coinKey.length !== 32) throw new Error('The coin key must be 32 bytes');
+  if (id.acceptedColors.length === 0) throw new Error('acceptedColors is empty: the scan would accept no payee vault');
   const found: FoundVault[] = [];
   for (const [commitment, blob] of ledger.inbox) {
     let opened: OpenedNote | undefined;
     try {
-      opened = openSealed(blob, keys.secretKey, contractAddress);
+      opened = openSealed(blob, id.keys.secretKey, contractAddress);
     } catch {
       opened = undefined;
     }
@@ -340,8 +380,9 @@ export const scanInbox = (ledger: Ledger, keys: EncryptionKeys, contractAddress:
     const { note, zswapKeys } = opened;
     if (!equal(pureCircuits.noteCommitment(note), commitment)) continue;
     if (ledger.notes.findPathForLeaf(commitment) === undefined) continue;
-    const role = equal(note.payee.encKey, keys.publicKey) ? 'payee' : equal(note.depositor.encKey, keys.publicKey) ? 'depositor' : undefined;
+    const role = roleOf(note, id);
     if (role === undefined) continue;
+    if (role === 'payee' && !id.acceptedColors.some((c) => equal(c, note.coin.color))) continue;
     found.push(zswapKeys ? { commitment, note, role, zswapKeys } : { commitment, note, role });
   }
   return found;

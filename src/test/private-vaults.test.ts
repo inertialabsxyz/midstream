@@ -333,7 +333,11 @@ describe('private vault, Phase 3 (devnet)', () => {
   // only. These tests run first, so that the vaults of this deploy are known.
   /** Finds the vaults of wallet `w` from the chain, with only its keys (Phases 5 and 6). */
   const scan = (w: MidnightWalletProvider, p: VaultsProviders) =>
-    findVaultsOnChain(p.publicDataProvider, config.indexerWS, vaultAddress, encKeys.get(w)!);
+    findVaultsOnChain(p.publicDataProvider, config.indexerWS, vaultAddress, {
+      keys: encKeys.get(w)!,
+      coinKey: recipientOf(w).bytes,
+      acceptedColors: [color.bytes],
+    });
   const commitmentHex = (n: Note) => Buffer.from(privateVaultsPureCircuits.noteCommitment(n)).toString('hex');
   const show = (f: ChainVault) =>
     `${f.role} total=${f.note.total} first mt_index=${f.firstCoinIndex} ${f.state.status} after ${f.state.claims} claim(s)` +

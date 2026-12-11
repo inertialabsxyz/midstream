@@ -183,7 +183,11 @@ describe('private vault privacy proof (Phase 7, devnet)', () => {
 
   /** The current note of the vault, as wallet `w` finds it from the chain only. */
   const current = async (w: MidnightWalletProvider, p: VaultsProviders) => {
-    const found = (await findVaultsOnChain(p.publicDataProvider, config.indexerWS, vaultAddress, keys.get(w)!)) as ChainVault[];
+    const found = (await findVaultsOnChain(p.publicDataProvider, config.indexerWS, vaultAddress, {
+      keys: keys.get(w)!,
+      coinKey: recipientOf(w).bytes,
+      acceptedColors: [color.bytes],
+    })) as ChainVault[];
     expect(found).toHaveLength(1);
     const s = found[0]!.state;
     if (s.status !== 'open') throw new Error(`The vault is ${s.status}`);
