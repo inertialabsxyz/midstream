@@ -33,8 +33,8 @@ Medium** faults. The Critical fault (LP-01, F1 in `DESIGN.md`) is **fixed** in
 1. A party can **lock a vault permanently** for a very small cost, because the
    nullifier is not bound to the note (LP-02). **Fixed** in `52502e3`.
 2. The **chain scan accepts a false vault** as a payment to the payee: the
-   payout key and the token are not checked (LP-03). **Fixed** after
-   `d578785` (not committed yet).
+   payout key and the token are not checked (LP-03). **Fixed** in
+   `7362117`.
 
 ### 1.1 Findings
 
@@ -42,8 +42,8 @@ Medium** faults. The Critical fault (LP-01, F1 in `DESIGN.md`) is **fixed** in
 |---|---|---|---|---|
 | LP-01 | A depositor cancels with an old `now` and takes what is due to the payee (both vaults) | **Critical** | Yes | **Fixed** in `54bd03a`. Verified |
 | LP-02 | A party can lock a private vault permanently with a note that has the same `rho` and `salt` | **High** | Yes | **Fixed** in `52502e3`. Verified |
-| LP-03 | The scan reports a payee vault that pays a different key, or that holds a worthless token | **High** | Yes | **Fixed** (not committed yet). Verified |
-| LP-04 | A payout to the other party cannot be built from the on-chain data: the zswap encryption keys are missing | Medium | Yes | Open |
+| LP-03 | The scan reports a payee vault that pays a different key, or that holds a worthless token | **High** | Yes | **Fixed** in `7362117`. Verified |
+| LP-04 | A payout to the other party cannot be built from the on-chain data: the zswap encryption keys are missing | Medium | Yes | **Fixed** (not committed yet). Verified in memory, not on devnet |
 | LP-05 | `encryptionKeysFromSeed` accepts a mnemonic and makes a key that anyone can calculate | Medium | No (a mnemonic is refused now) | **Partly fixed** in `d578785`. A short seed is still accepted |
 | LP-06 | Secrets at rest: constant password, new store on each run, NIGHT vault key is not recoverable | Medium | Yes | Open |
 | LP-07 | The shape of a cancel and of the last claim shows the state of the vault | Low | No | Open |
@@ -119,6 +119,7 @@ These were given by the project owner or come from the project documents:
    tests are regression tests. The `main` branch made `hexToBytes` strict, so
    the AUDIT-04 mnemonic tests are regression tests too. One AUDIT-04 test
    shows the part of LP-05 that remains.
+8. After the LP-04 fix: new sim tests and the AUDIT-05 regression tests.
 
 The devnet tests were not run. No finding depends on a real proof.
 
@@ -280,7 +281,7 @@ value that both notes have.
 | Severity | **High** |
 | Demo blocker | Yes |
 | Location | `contracts/private-vaults-delivery.ts:368-389` (`scanInbox`), `src/private-vault-scan.ts:260` (`findVaultsOnChain`) |
-| Status | **Fixed** in the working tree after `d578785` (not committed yet). Verified on 2026-12-11 |
+| Status | **Fixed** in `7362117`. Verified on 2026-12-11 |
 
 **Description.** `scanInbox` sets `role = 'payee'` when
 `note.payee.encKey` is the X25519 key of the party. It does not check
@@ -350,8 +351,8 @@ in the app, so that a user can tell them apart.
 |---|---|
 | Severity | Medium |
 | Demo blocker | Yes (the "both can cancel" requirement does not work outside the tests) |
-| Location | `contracts/private-vaults.compact:51-56` (`Party`), `contracts/private-vaults-delivery.ts:90-115` (`PaymentAddress`); `plan.md` fact 18 |
-| Status | Open |
+| Location | `contracts/private-vaults.compact:51-56` (`Party`), `contracts/private-vaults-delivery.ts` (`PaymentAddress`, `scanInbox:394`, `payoutEncKeyMappings:430`), `app/` and `ui/` `private-vault-api.ts`; `plan.md` fact 18 |
+| Status | **Fixed** in two steps: format 0x02 and the long address in `d578785` (branch `main`), then the scan check and the key mapping after `7362117` (not committed yet). Verified on 2026-12-11 in memory. Not run on devnet |
 
 **Description.** `sendShielded` to a user needs the **zswap** encryption
 public key of the receiver, so that midnight-js can encrypt the coin for the
@@ -387,6 +388,60 @@ all parties (`encryptionKeys(payee, depositor, outsider)` in
    deterministic, `nonce_evolve`) and check that the wallet has it. If the
    wallet does not have it, the DApp must import it or warn the user.
 3. Add a devnet test in which each party has only the on-chain data.
+
+**Fix, part 1 (`d578785`, branch `main`).** The sealed note has a new format
+0x02 that holds the Zswap encryption keys of both parties. The payment address
+has a long form (100 bytes) with the payee's Zswap key. Both apps create only
+format 0x02 vaults, refuse the short address, and block a claim or cancel that
+needs a key that the note does not have (`missingZswapKey`). This closes
+recommendation 1.
+
+**Two faults that remained after part 1:**
+
+- The scan did not check the party's own Zswap key in the note. A depositor
+  could give an incorrect key for the payee. A cancel by the depositor then
+  paid the payee a coin that the payee's wallet does not see
+  (recommendation 2).
+- **New:** `encMappings` in both apps put the caller's own wallet key in the
+  map first, and then the keys from the note. The key from the note replaced
+  the caller's own key for the same coin key. The session coin key and
+  `bytesToHex` both give lower-case hex, so this happened in normal use. Thus
+  an incorrect payee key in the note probably also changed the key for the
+  payee's **own** claims. Each payout of the payee would then go to a coin that
+  its wallet does not see. This depends on midnight-js using the mapping for
+  the caller's own key. That was not tested.
+
+**Fix, part 2 (not committed yet).**
+
+- `ScanIdentity.zswapEncKey` (optional). When a party gives it, the scan
+  accepts only a format 0x02 note that gives this key for each role of the
+  party (`ownZswapKeyAgrees`). Both apps give the wallet's Zswap key. The
+  Node.js tests do not give it, so their format 0x01 vaults still work. A
+  party cannot check the key of the other party. That is the other party's
+  own risk, and the other party's scan checks it.
+- `payoutEncKeyMappings` (`contracts/private-vaults-delivery.ts`) builds the
+  mappings for both apps. It puts the caller's own wallet key last, so a key
+  from the note never replaces it.
+- With part 2, the check in recommendation 2 (calculate the payout coin after a
+  cancel) is not necessary: a vault with an incorrect key for the party is not
+  shown, so the party does not trust it.
+
+**Verification.**
+
+- New sim tests ("Zswap keys for the payouts (LP-04)", 10 tests): each party
+  finds a correct 0x02 vault; the payee ignores an incorrect payee key; the
+  payee does not check the depositor's key (the depositor does); a 0x01 vault
+  is ignored when the party gives its key; a party that is both payee and
+  depositor needs its key in both places; the input checks; and the mapping
+  (own key wins, keys from the note, no keys).
+- AUDIT-05 (2 regression tests): the attack with an incorrect payee key fails
+  in the scan and in the mapping.
+- All 147 sim tests pass. The type checks of the root, `ui/` and `app/` pass.
+
+**Remaining action.** Recommendation 3 is still open: run a claim and a
+cancel by each party on devnet, with the keys from the sealed note only (not
+from the wallet objects). Until then, the cross-party payout is verified only
+in memory. The sim does not check a coin ciphertext.
 
 ### LP-05. `encryptionKeysFromSeed` accepts a mnemonic and makes a key that anyone can calculate
 
@@ -663,7 +718,8 @@ Before the Preprod demo:
 2. Bind the nullifier to the commitment (LP-02, fixed).
 3. Check both keys of the role and the token color in the scan (LP-03, fixed).
 4. Put the zswap encryption keys in the note and the address, and test the
-   cross-party payouts with on-chain data only (LP-04).
+   cross-party payouts with on-chain data only (LP-04, fixed; the devnet test
+   is still open).
 5. Reject a non-hex seed in `encryptionKeysFromSeed` (LP-05, partly fixed: also
    require 32 bytes or more).
 6. Fix the private state store and derive the NIGHT vault secret from the
@@ -695,12 +751,14 @@ test passes while the open part of LP-05 is present.
 | AUDIT-01 NIGHT vault: `block - 600` rejected, `block - 599` pays 301 / 699 | LP-01 | Fail | Pass |
 | AUDIT-02 a 1-unit vault B with A's `rho`/`salt` does not lock A | LP-02 | Fail (vault locked) | Pass (fixed in `52502e3`) |
 | AUDIT-02 the same attack on a later note does not lock it | LP-02 | Fail (vault locked) | Pass (fixed in `52502e3`) |
-| AUDIT-03 a vault that pays the depositor is not found as a payee vault | LP-03 | Fail (found as payee) | Pass (fixed, not committed) |
-| AUDIT-03 a vault of a token that the payee does not accept is not found | LP-03 | Fail (found) | Pass (fixed, not committed) |
+| AUDIT-03 a vault that pays the depositor is not found as a payee vault | LP-03 | Fail (found as payee) | Pass (fixed in `7362117`) |
+| AUDIT-03 a vault of a token that the payee does not accept is not found | LP-03 | Fail (found) | Pass (fixed in `7362117`) |
 | AUDIT-03 control: the correct vault is found | LP-03 | Pass | Pass |
 | AUDIT-04 a mnemonic is refused | LP-05 | Fail (same key for all) | Pass (fixed in `d578785`) |
 | AUDIT-04 a mnemonic that starts with hex letters is refused | LP-05 | Fail (1-byte seed) | Pass (fixed in `d578785`) |
 | AUDIT-04 a short seed is still accepted | LP-05 | Pass (fault) | Pass (fault, open) |
+| AUDIT-05 the payee scan ignores an incorrect payee Zswap key | LP-04 | No check (vault shown) | Pass (fixed, not committed) |
+| AUDIT-05 the payee's own payout key comes from its wallet | LP-04 | Note key replaced it | Pass (fixed, not committed) |
 
 When a fault is fixed, change its test to expect the correct behaviour, and
 keep it as a regression test.

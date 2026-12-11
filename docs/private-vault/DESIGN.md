@@ -442,6 +442,7 @@ flowchart TB
     S7{"The commitment is<br/>a leaf of notes?"}
     S8{"BOTH keys of the party (X25519 key<br/>and coin key) are the keys of<br/>payee, or of depositor?"}
     S9{"Role payee: coin.color is in<br/>the accepted colors of the party?"}
+    S10{"Party gave its Zswap key: format 0x02,<br/>and that key for each role of the party?"}
     OK["Keep: {commitment, note, role}"]
     IG["Ignore the entry"]
     S0 --> S1
@@ -460,7 +461,9 @@ flowchart TB
     S8 -- no --> IG
     S8 -- yes --> S9
     S9 -- no --> IG
-    S9 -- yes --> OK
+    S9 -- yes --> S10
+    S10 -- no --> IG
+    S10 -- yes --> OK
   end
 ```
 
@@ -487,6 +490,12 @@ Properties:
   token. An empty `acceptedColors` makes the scan throw.
 - The DApps give the accepted colors: `ui/` accepts its demo token, and
   `app/` accepts the tokens in its Settings (default `VITE_ACCEPTED_TOKENS`).
+- When the party gives its own Zswap encryption key (`zswapEncKey`, both
+  DApps do), the scan accepts only a format 0x02 note that gives this key for
+  each role of the party (`ownZswapKeyAgrees`, `:369`). Otherwise the other
+  party could make a payout (for example a cancel by the depositor) to a coin
+  that the party's wallet cannot see (`docs/AUDIT.md`, LP-04). A party cannot
+  check the key of the other party: that is the other party's own risk.
 - The scan does not know the terms that the parties agreed. The DApp must
   show the total, start, end, token and the other party before the user
   trusts a vault.
@@ -639,8 +648,13 @@ sequenceDiagram
 
 The payout to the party that is not the caller needs its encryption public key
 in `additionalCoinEncPublicKeyMappings` (plan fact 18). Without it, the wallet
-cannot make the output for the other party. See `call`,
-`src/test/private-vaults.test.ts:170-176`.
+cannot make the output for the other party. The devnet tests take the keys
+from the wallet objects (`call`, `src/test/private-vaults.test.ts:170-176`).
+The DApps take them from the sealed note (format 0x02) with
+`payoutEncKeyMappings` (`contracts/private-vaults-delivery.ts:430`). The key
+of the caller always comes from the caller's own wallet. A key in the note
+never replaces it, so an incorrect key in the note cannot hide the caller's
+own payout (`docs/AUDIT.md`, LP-04).
 
 ---
 
@@ -986,6 +1000,7 @@ property.
 | V18 | A bad inbox entry is ignored, and the scan does not fail | `scanInbox` | devnet "a vault with a garbage ciphertext…" |
 | V19 | The depositor recovers all its vaults with its seed | `scanInbox` role check | devnet "the depositor recovers all its vaults…" |
 | V19a | A vault with only one key of a role, or a payee vault of a token that the party does not accept, is ignored | `roleOf`, `scanInbox` | sim "scan identity checks (LP-03)", `audit-poc` AUDIT-03 |
+| V19b | With its Zswap key, a party ignores a vault whose note does not give that key for its role; the caller's own payout key comes from its wallet | `ownZswapKeyAgrees`, `payoutEncKeyMappings` | sim "Zswap keys for the payouts (LP-04)", `audit-poc` AUDIT-05 |
 | V20 | Either party follows the vault after claims, with no message | `followVault` | devnet Phase 6 tests (2) |
 | V21 | The calculated change nonce is the nonce of the circuit | `changeNonce` | sim "calculates the change nonce…" (3 claims) |
 | V22 | The follower reads the correct `now` from the transcript | `callTime`, `src/private-vault-scan.ts:172` | sim "callTime reads `now` from the public transcript…"; devnet Phase 6 tests |

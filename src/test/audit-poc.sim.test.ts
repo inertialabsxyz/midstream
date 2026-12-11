@@ -16,6 +16,7 @@ import {
   ledger,
   privateVaultsLedger,
   privateVaultsWitnesses,
+  payoutEncKeyMappings,
   scanInbox,
   sealNote,
   witnesses,
@@ -195,5 +196,26 @@ describe('AUDIT-04: encryptionKeysFromSeed with a text that is not a usable seed
   it('still accepts a short seed: 1 byte, or none, gives a key that anyone can calculate (open)', () => {
     expect(encryptionKeysFromSeed('ab').secretKey).toEqual(encryptionKeysFromSeed(Uint8Array.of(0xab)).secretKey);
     expect(encryptionKeysFromSeed(new Uint8Array(0)).secretKey).toHaveLength(32);
+  });
+});
+
+// LP-04 is fixed: the note gives the Zswap keys (format 0x02, main branch),
+// the scan checks the party's own key, and the caller's own key is never taken
+// from the note. These are regression tests: they pass when the attack FAILS.
+describe('AUDIT-05 (fixed): a depositor cannot hide the payouts of the payee with an incorrect Zswap key', () => {
+  const PAYEE_ZSWAP = bytes32();
+  const PAYEE_Z = { keys: payeeKeys, coinKey: PAYEE.coinKey.bytes, acceptedColors: [COLOR], zswapEncKey: PAYEE_ZSWAP };
+
+  it('the payee scan ignores a vault with an incorrect Zswap key for the payee', async () => {
+    const sim = await deployPrivate();
+    const n = note();
+    const { ledger: l } = await sim.at(T0).call('createVault', n, sealNote(n, sim.address, { payee: bytes32(), depositor: bytes32() }));
+    expect(scanInbox(l, PAYEE_Z, sim.address)).toEqual([]);
+  });
+
+  it("a payee claim maps the payee's coin key to its own wallet key, not to the key in the note", () => {
+    const n = note();
+    const m = payoutEncKeyMappings(n, { payee: bytes32(), depositor: bytes32() }, { coinKey: PAYEE.coinKey.bytes, zswapEncKey: PAYEE_ZSWAP });
+    expect(m.get(hex(PAYEE.coinKey.bytes))).toBe(hex(PAYEE_ZSWAP));
   });
 });

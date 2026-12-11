@@ -21,6 +21,7 @@ import {
   encryptionKeysFromSecret,
   openNote,
   openSealed,
+  payoutEncKeyMappings,
   randomEncryptionKeys,
   privateVaultsLedger,
   privateVaultsPureCircuits,
@@ -344,5 +345,90 @@ describe('scan identity checks (LP-03)', () => {
     const self = { ...newNote(), depositor: PAYEE };
     const { ledger } = await create(sim, self);
     expect(scanInbox(ledger, PAYEE_ID, sim.address).map((f) => f.role)).toEqual(['payee']);
+  });
+});
+
+// docs/AUDIT.md, LP-04: the Zswap encryption keys of the parties, for a payout
+// to the party that is not the caller.
+describe('Zswap keys for the payouts (LP-04)', () => {
+  const PAYEE_ZSWAP = bytes32();
+  const DEPOSITOR_ZSWAP = bytes32();
+  const PAYEE_Z = { ...PAYEE_ID, zswapEncKey: PAYEE_ZSWAP };
+  const DEPOSITOR_Z = { ...DEPOSITOR_ID, zswapEncKey: DEPOSITOR_ZSWAP };
+  const createWith = (sim: VaultSim, n: Note, zswapKeys?: { payee: Uint8Array; depositor: Uint8Array }) =>
+    create(sim, n, sealNote(n, sim.address, zswapKeys));
+
+  it('with its Zswap key, each party finds a format 0x02 vault that gives that key', async () => {
+    const sim = await deploy();
+    const n = newNote();
+    const { ledger } = await createWith(sim, n, { payee: PAYEE_ZSWAP, depositor: DEPOSITOR_ZSWAP });
+    expect(scanInbox(ledger, PAYEE_Z, sim.address).map((f) => f.role)).toEqual(['payee']);
+    expect(scanInbox(ledger, DEPOSITOR_Z, sim.address).map((f) => f.role)).toEqual(['depositor']);
+  });
+
+  it('the payee ignores a vault that gives an incorrect Zswap key for the payee', async () => {
+    const sim = await deploy();
+    const { ledger } = await createWith(sim, newNote(), { payee: bytes32(), depositor: DEPOSITOR_ZSWAP });
+    expect(scanInbox(ledger, PAYEE_Z, sim.address)).toEqual([]);
+    // Without a Zswap key in the identity (Node.js tests), the scan does not check it.
+    expect(scanInbox(ledger, PAYEE_ID, sim.address)).toHaveLength(1);
+  });
+
+  it('the payee does not check the Zswap key of the depositor (only the depositor can)', async () => {
+    const sim = await deploy();
+    const { ledger } = await createWith(sim, newNote(), { payee: PAYEE_ZSWAP, depositor: bytes32() });
+    expect(scanInbox(ledger, PAYEE_Z, sim.address)).toHaveLength(1);
+    expect(scanInbox(ledger, DEPOSITOR_Z, sim.address)).toEqual([]);
+  });
+
+  it('with its Zswap key, a party ignores a format 0x01 vault (no Zswap keys)', async () => {
+    const sim = await deploy();
+    const { ledger } = await createWith(sim, newNote());
+    expect(scanInbox(ledger, PAYEE_Z, sim.address)).toEqual([]);
+  });
+
+  it('a party that is payee and depositor needs its key in both places', async () => {
+    const sim = await deploy();
+    const self = { ...newNote(), depositor: PAYEE };
+    const { ledger: l1 } = await createWith(sim, self, { payee: PAYEE_ZSWAP, depositor: bytes32() });
+    expect(scanInbox(l1, PAYEE_Z, sim.address)).toEqual([]);
+    const self2 = { ...newNote(), depositor: PAYEE };
+    const { ledger: l2 } = await createWith(sim, self2, { payee: PAYEE_ZSWAP, depositor: PAYEE_ZSWAP });
+    expect(scanInbox(l2, PAYEE_Z, sim.address).map((f) => f.note)).toEqual([self2]);
+  });
+
+  it('refuses a Zswap key that is not 32 bytes', async () => {
+    const sim = await deploy();
+    const { ledger } = await createWith(sim, newNote());
+    expect(() => scanInbox(ledger, { ...PAYEE_ID, zswapEncKey: new Uint8Array(31) }, sim.address)).toThrow('32 bytes');
+  });
+
+  describe('payoutEncKeyMappings', () => {
+    const n = newNote();
+
+    it('maps each party coin key to its Zswap key from the note', () => {
+      const m = payoutEncKeyMappings(n, { payee: PAYEE_ZSWAP, depositor: DEPOSITOR_ZSWAP }, { coinKey: PAYEE.coinKey.bytes, zswapEncKey: PAYEE_ZSWAP });
+      expect(m).toEqual(
+        new Map([
+          [hex(PAYEE.coinKey.bytes), hex(PAYEE_ZSWAP)],
+          [hex(DEPOSITOR.coinKey.bytes), hex(DEPOSITOR_ZSWAP)],
+        ]),
+      );
+    });
+
+    it('uses the caller wallet key, not the note key, for the caller coin key', () => {
+      const wrong = bytes32();
+      const m = payoutEncKeyMappings(n, { payee: wrong, depositor: DEPOSITOR_ZSWAP }, { coinKey: PAYEE.coinKey.bytes, zswapEncKey: PAYEE_ZSWAP });
+      expect(m.get(hex(PAYEE.coinKey.bytes))).toBe(hex(PAYEE_ZSWAP));
+    });
+
+    it('without Zswap keys in the note, maps only the caller', () => {
+      const m = payoutEncKeyMappings(n, undefined, { coinKey: DEPOSITOR.coinKey.bytes, zswapEncKey: DEPOSITOR_ZSWAP });
+      expect(m).toEqual(new Map([[hex(DEPOSITOR.coinKey.bytes), hex(DEPOSITOR_ZSWAP)]]));
+    });
+
+    it('refuses an own key that is not 32 bytes', () => {
+      expect(() => payoutEncKeyMappings(n, undefined, { coinKey: new Uint8Array(31), zswapEncKey: PAYEE_ZSWAP })).toThrow('32 bytes');
+    });
   });
 });

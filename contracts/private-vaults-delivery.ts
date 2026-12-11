@@ -335,6 +335,16 @@ export type ScanIdentity = {
    * depositor chose the token.
    */
   acceptedColors: readonly Uint8Array[];
+  /**
+   * Optional: the Zswap encryption public key of the party's wallet (32
+   * bytes). When it is given, a vault is the party's only if its sealed note
+   * has format 0x02 and gives THIS key for each role of the party. Otherwise
+   * a payout that the other party makes (for example a cancel by the
+   * depositor) would go to a coin that the party's wallet cannot see
+   * (docs/AUDIT.md, LP-04). A DApp that pays with the long payment address
+   * must give it.
+   */
+  zswapEncKey?: Uint8Array;
 };
 
 /**
@@ -343,11 +353,25 @@ export type ScanIdentity = {
  * coin key (which gets the payouts). A note that has only one of them is not
  * for this party (docs/AUDIT.md, LP-03).
  */
+const isParty = (p: Note['payee'], id: ScanIdentity): boolean => equal(p.encKey, id.keys.publicKey) && equal(p.coinKey.bytes, id.coinKey);
+
 const roleOf = (note: Note, id: ScanIdentity): FoundVault['role'] | undefined => {
-  const is = (p: Note['payee']) => equal(p.encKey, id.keys.publicKey) && equal(p.coinKey.bytes, id.coinKey);
-  if (is(note.payee)) return 'payee';
-  if (is(note.depositor)) return 'depositor';
+  if (isParty(note.payee, id)) return 'payee';
+  if (isParty(note.depositor, id)) return 'depositor';
   return undefined;
+};
+
+/**
+ * True if the sealed note gives the party's own Zswap key for each role of
+ * the party (both roles, if the party is payee and depositor). Always true
+ * when the identity has no Zswap key.
+ */
+const ownZswapKeyAgrees = (note: Note, zswapKeys: ZswapKeys | undefined, id: ScanIdentity): boolean => {
+  if (id.zswapEncKey === undefined) return true;
+  if (zswapKeys === undefined) return false;
+  if (isParty(note.payee, id) && !equal(zswapKeys.payee, id.zswapEncKey)) return false;
+  if (isParty(note.depositor, id) && !equal(zswapKeys.depositor, id.zswapEncKey)) return false;
+  return true;
 };
 
 /**
@@ -357,7 +381,9 @@ const roleOf = (note: Note, id: ScanIdentity): FoundVault['role'] | undefined =>
  *  - decrypts with the X25519 secret key of the party,
  *  - opens the commitment of its key, and is a leaf of `notes`,
  *  - has both keys of the party (coin key and X25519 key) in one role,
- *  - for the payee role: holds a token in `acceptedColors`.
+ *  - for the payee role: holds a token in `acceptedColors`,
+ *  - if `zswapEncKey` is given: has format 0x02, with that key for each role
+ *    of the party.
  *
  * Each other entry is ignored, also an entry that is not a valid blob.
  *
@@ -368,6 +394,7 @@ const roleOf = (note: Note, id: ScanIdentity): FoundVault['role'] | undefined =>
 export const scanInbox = (ledger: Ledger, id: ScanIdentity, contractAddress: string): FoundVault[] => {
   if (id.coinKey.length !== 32) throw new Error('The coin key must be 32 bytes');
   if (id.acceptedColors.length === 0) throw new Error('acceptedColors is empty: the scan would accept no payee vault');
+  if (id.zswapEncKey !== undefined && id.zswapEncKey.length !== ZSWAP_KEY) throw new Error('The Zswap encryption key must be 32 bytes');
   const found: FoundVault[] = [];
   for (const [commitment, blob] of ledger.inbox) {
     let opened: OpenedNote | undefined;
@@ -383,9 +410,37 @@ export const scanInbox = (ledger: Ledger, id: ScanIdentity, contractAddress: str
     const role = roleOf(note, id);
     if (role === undefined) continue;
     if (role === 'payee' && !id.acceptedColors.some((c) => equal(c, note.coin.color))) continue;
+    if (!ownZswapKeyAgrees(note, zswapKeys, id)) continue;
     found.push(zswapKeys ? { commitment, note, role, zswapKeys } : { commitment, note, role });
   }
   return found;
+};
+
+/**
+ * The `additionalCoinEncPublicKeyMappings` for a claim or a cancel of a vault:
+ * the Zswap encryption public key (hex) of each coin public key (hex) that
+ * can get a payout (plan.md fact 18).
+ *
+ * The keys of the parties come from the sealed note (format 0x02). The key of
+ * the caller ALWAYS comes from the caller's own wallet (`own`), never from the
+ * note. Otherwise a depositor could write an incorrect key for the payee in the
+ * note, and each claim of the payee would pay a coin that the payee's wallet
+ * cannot see (docs/AUDIT.md, LP-04).
+ */
+export const payoutEncKeyMappings = (
+  note: Note,
+  zswapKeys: ZswapKeys | undefined,
+  own: { coinKey: Uint8Array; zswapEncKey: Uint8Array },
+): Map<string, string> => {
+  if (own.coinKey.length !== 32 || own.zswapEncKey.length !== ZSWAP_KEY) throw new Error('Each own key must be 32 bytes');
+  const m = new Map<string, string>();
+  if (zswapKeys) {
+    m.set(bytesToHex(note.payee.coinKey.bytes), bytesToHex(zswapKeys.payee));
+    m.set(bytesToHex(note.depositor.coinKey.bytes), bytesToHex(zswapKeys.depositor));
+  }
+  // Last, so that it replaces a key from the note for the same coin key.
+  m.set(bytesToHex(own.coinKey), bytesToHex(own.zswapEncKey));
+  return m;
 };
 
 /** A short fingerprint of a key, for logs (not secret). */
