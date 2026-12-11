@@ -113,6 +113,26 @@ describe('delivery (unit)', () => {
       const seed = bytes32();
       expect(encryptionKeysFromSeed(seed)).toEqual(encryptionKeysFromSeed(seed));
       expect(encryptionKeysFromSeed(hex(seed))).toEqual(encryptionKeysFromSeed(seed));
+      expect(encryptionKeysFromSeed('0x' + hex(seed))).toEqual(encryptionKeysFromSeed(seed));
+    });
+
+    // docs/AUDIT.md, LP-05.
+    it('refuses a seed with less than 32 bytes, as bytes or as hex', () => {
+      for (const n of [0, 1, 16, 31]) {
+        expect(() => encryptionKeysFromSeed(new Uint8Array(n))).toThrow('32 bytes or more');
+        expect(() => encryptionKeysFromSeed('ab'.repeat(n))).toThrow('32 bytes or more');
+      }
+    });
+
+    it('accepts a seed of 32 bytes or more (for example a 64-byte BIP-39 seed)', () => {
+      const long = new Uint8Array(randomBytes(64));
+      expect(encryptionKeysFromSeed(long).secretKey).toHaveLength(32);
+      expect(encryptionKeysFromSeed(hex(long))).toEqual(encryptionKeysFromSeed(long));
+    });
+
+    it('refuses a mnemonic and other text that is not hex, with a useful message', () => {
+      expect(() => encryptionKeysFromSeed('zoo zone zero youth young you yellow year yard wrong write wrist')).toThrow('BIP-39 seed bytes');
+      expect(() => encryptionKeysFromSeed('abc')).toThrow('not hex');
     });
   });
 

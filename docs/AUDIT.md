@@ -43,8 +43,8 @@ Medium** faults. The Critical fault (LP-01, F1 in `DESIGN.md`) is **fixed** in
 | LP-01 | A depositor cancels with an old `now` and takes what is due to the payee (both vaults) | **Critical** | Yes | **Fixed** in `54bd03a`. Verified |
 | LP-02 | A party can lock a private vault permanently with a note that has the same `rho` and `salt` | **High** | Yes | **Fixed** in `52502e3`. Verified |
 | LP-03 | The scan reports a payee vault that pays a different key, or that holds a worthless token | **High** | Yes | **Fixed** in `7362117`. Verified |
-| LP-04 | A payout to the other party cannot be built from the on-chain data: the zswap encryption keys are missing | Medium | Yes | **Fixed** (not committed yet). Verified in memory, not on devnet |
-| LP-05 | `encryptionKeysFromSeed` accepts a mnemonic and makes a key that anyone can calculate | Medium | No (a mnemonic is refused now) | **Partly fixed** in `d578785`. A short seed is still accepted |
+| LP-04 | A payout to the other party cannot be built from the on-chain data: the zswap encryption keys are missing | Medium | Yes | **Fixed** in `a819b0d`. Verified in memory, not on devnet |
+| LP-05 | `encryptionKeysFromSeed` accepts a mnemonic and makes a key that anyone can calculate | Medium | Yes, if mnemonics are used | **Fixed** (not committed yet). Verified |
 | LP-06 | Secrets at rest: constant password, new store on each run, NIGHT vault key is not recoverable | Medium | Yes | Open |
 | LP-07 | The shape of a cancel and of the last claim shows the state of the vault | Low | No | Open |
 | LP-08 | The scan can be made slow or can fail: spam, failed transactions, idle timeout | Low | No | Open |
@@ -120,6 +120,7 @@ These were given by the project owner or come from the project documents:
    the AUDIT-04 mnemonic tests are regression tests too. One AUDIT-04 test
    shows the part of LP-05 that remains.
 8. After the LP-04 fix: new sim tests and the AUDIT-05 regression tests.
+9. After the LP-05 fix: all AUDIT-04 tests are regression tests.
 
 The devnet tests were not run. No finding depends on a real proof.
 
@@ -352,7 +353,7 @@ in the app, so that a user can tell them apart.
 | Severity | Medium |
 | Demo blocker | Yes (the "both can cancel" requirement does not work outside the tests) |
 | Location | `contracts/private-vaults.compact:51-56` (`Party`), `contracts/private-vaults-delivery.ts` (`PaymentAddress`, `scanInbox:394`, `payoutEncKeyMappings:430`), `app/` and `ui/` `private-vault-api.ts`; `plan.md` fact 18 |
-| Status | **Fixed** in two steps: format 0x02 and the long address in `d578785` (branch `main`), then the scan check and the key mapping after `7362117` (not committed yet). Verified on 2026-12-11 in memory. Not run on devnet |
+| Status | **Fixed** in two steps: format 0x02 and the long address in `d578785` (branch `main`), then the scan check and the key mapping in `a819b0d`. Verified on 2026-12-11 in memory. Not run on devnet |
 
 **Description.** `sendShielded` to a user needs the **zswap** encryption
 public key of the receiver, so that midnight-js can encrypt the coin for the
@@ -411,7 +412,7 @@ recommendation 1.
   its wallet does not see. This depends on midnight-js using the mapping for
   the caller's own key. That was not tested.
 
-**Fix, part 2 (not committed yet).**
+**Fix, part 2 (`a819b0d`).**
 
 - `ScanIdentity.zswapEncKey` (optional). When a party gives it, the scan
   accepts only a format 0x02 note that gives this key for each role of the
@@ -449,8 +450,8 @@ in memory. The sim does not check a coin ciphertext.
 |---|---|
 | Severity | Medium (High if a mnemonic wallet is used) |
 | Demo blocker | Yes, if the demo uses `MIDNIGHT_PREPROD_MNEMONIC` |
-| Location | `contracts/private-vaults-delivery.ts:92` (`hexToBytes`), `:108` (`encryptionKeysFromSeed`) |
-| Status | **Partly fixed** in `d578785` (branch `main`). Checked on 2026-12-11 |
+| Location | `contracts/private-vaults-delivery.ts:92` (`hexToBytes`), `:121` (`encryptionKeysFromSeed`) |
+| Status | **Fixed** in two steps: the strict `hexToBytes` in `d578785` (branch `main`), then the seed size check after `a819b0d` (not committed yet). Verified on 2026-12-11 |
 
 **Description.** A string seed goes through `Buffer.from(hex, 'hex')`. This
 function does not fail on a character that is not hex. It stops at the first
@@ -471,11 +472,30 @@ which is the key of an empty seed.
 hex, or that has an odd length. Thus a mnemonic is refused ("Not a hex
 string"). The two AUDIT-04 mnemonic tests are now regression tests.
 
-The rest is still open: `encryptionKeysFromSeed` accepts a seed of any
-length. The text `'ab'` gives a 1-byte seed, and an empty `Uint8Array` gives
-the key of an empty seed. Anyone can calculate both keys. The third AUDIT-04
-test shows this. The browser app does not use this function (it makes a
-random key), so the risk is in the Node.js code and the tests.
+After `d578785`, a short seed was still accepted: the text `'ab'` gave a
+1-byte seed, and an empty `Uint8Array` gave the key of an empty seed. Anyone
+can calculate both keys.
+
+**Fix, part 2 (not committed yet).** `encryptionKeysFromSeed` throws for a
+seed with less than `MIN_SEED_SIZE` (32) bytes, as bytes or as hex text. A
+longer seed, for example a 64-byte BIP-39 seed, is accepted. For a text that
+is not hex, the error tells the user to give the BIP-39 seed bytes, not the
+mnemonic words. All callers give 32 bytes (the test wallet seeds are SHA-256
+hex digests), so no caller changes. The browser apps do not use this function
+(they make a random key).
+
+**Verification.**
+
+- The AUDIT-04 tests are regression tests: a mnemonic, a mnemonic that starts
+  with hex letters, a 1-byte hex seed and an empty seed are refused.
+- New sim tests: seeds of 0, 1, 16 and 31 bytes are refused as bytes and as
+  hex; a 64-byte seed is accepted, and its hex form gives the same keys; a
+  `0x` prefix is accepted; a mnemonic gives the BIP-39 message.
+- All 150 sim tests pass. The type checks of the root, `ui/` and `app/` pass.
+
+**Note.** The function cannot find a seed that is long but weak (for example
+32 zero bytes). The seed of a real wallet is random. Do not use the public
+test seeds of `src/test/wallets.ts` on a network with value.
 
 **Recommendation.** Accept only a `Uint8Array` of 32 bytes or more (or 64 hex
 characters, checked with `/^[0-9a-f]{64,}$/i`). Throw for anything else. For a
@@ -720,8 +740,7 @@ Before the Preprod demo:
 4. Put the zswap encryption keys in the note and the address, and test the
    cross-party payouts with on-chain data only (LP-04, fixed; the devnet test
    is still open).
-5. Reject a non-hex seed in `encryptionKeysFromSeed` (LP-05, partly fixed: also
-   require 32 bytes or more).
+5. Reject a non-hex or short seed in `encryptionKeysFromSeed` (LP-05, fixed).
 6. Fix the private state store and derive the NIGHT vault secret from the
    seed (LP-06).
 
@@ -740,8 +759,8 @@ make compile-fast
 npx vitest run src/test/audit-poc.sim.test.ts
 ```
 
-For a fixed finding, a test passes when the attack fails. The last AUDIT-04
-test passes while the open part of LP-05 is present.
+For a fixed finding, a test passes when the attack fails. All findings with a
+test (LP-01 to LP-05) are fixed, so all tests are regression tests.
 
 | Test | Finding | Before the fix | Now |
 |---|---|---|---|
@@ -756,9 +775,9 @@ test passes while the open part of LP-05 is present.
 | AUDIT-03 control: the correct vault is found | LP-03 | Pass | Pass |
 | AUDIT-04 a mnemonic is refused | LP-05 | Fail (same key for all) | Pass (fixed in `d578785`) |
 | AUDIT-04 a mnemonic that starts with hex letters is refused | LP-05 | Fail (1-byte seed) | Pass (fixed in `d578785`) |
-| AUDIT-04 a short seed is still accepted | LP-05 | Pass (fault) | Pass (fault, open) |
-| AUDIT-05 the payee scan ignores an incorrect payee Zswap key | LP-04 | No check (vault shown) | Pass (fixed, not committed) |
-| AUDIT-05 the payee's own payout key comes from its wallet | LP-04 | Note key replaced it | Pass (fixed, not committed) |
+| AUDIT-04 a short seed (1 byte, or empty) is refused | LP-05 | Fail (accepted) | Pass (fixed, not committed) |
+| AUDIT-05 the payee scan ignores an incorrect payee Zswap key | LP-04 | No check (vault shown) | Pass (fixed in `a819b0d`) |
+| AUDIT-05 the payee's own payout key comes from its wallet | LP-04 | Note key replaced it | Pass (fixed in `a819b0d`) |
 
 When a fault is fixed, change its test to expect the correct behaviour, and
 keep it as a regression test.

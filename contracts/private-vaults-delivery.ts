@@ -104,9 +104,28 @@ const bytesToHex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16
 /** The X25519 key pair of one party, for the notes. */
 export type EncryptionKeys = { secretKey: Uint8Array; publicKey: Uint8Array };
 
-/** The X25519 key pair that a wallet seed (hex or bytes) gives. */
+/** The smallest wallet seed that encryptionKeysFromSeed accepts, in bytes. */
+export const MIN_SEED_SIZE = 32;
+
+/**
+ * The X25519 key pair that a wallet seed gives. The seed is bytes, or hex
+ * text. It must have MIN_SEED_SIZE bytes or more.
+ *
+ * A short seed gives a key that anyone can calculate (an empty seed, or 1
+ * byte: 256 possible keys). With that key, anyone can open all notes of the
+ * party and cancel its vaults (docs/AUDIT.md, LP-05). Thus a short seed, or
+ * a text that is not hex (for example a mnemonic), makes this function throw.
+ * For a mnemonic wallet, give the seed bytes that BIP-39 derives from the
+ * words, not the words.
+ */
 export const encryptionKeysFromSeed = (seed: string | Uint8Array): EncryptionKeys => {
-  const ikm = typeof seed === 'string' ? hexToBytes(seed) : seed;
+  let ikm: Uint8Array;
+  try {
+    ikm = typeof seed === 'string' ? hexToBytes(seed) : seed;
+  } catch {
+    throw new Error('The seed is not hex text. For a mnemonic, give the BIP-39 seed bytes, not the words');
+  }
+  if (ikm.length < MIN_SEED_SIZE) throw new Error(`The seed must have ${MIN_SEED_SIZE} bytes or more, not ${ikm.length}`);
   const secretKey = hkdf(sha256, ikm, new Uint8Array(0), new TextEncoder().encode('private-vault:x25519:v1'), 32);
   return { secretKey, publicKey: x25519.getPublicKey(secretKey) };
 };

@@ -373,10 +373,16 @@ flowchart LR
   end
 ```
 
-Source: `encryptionKeysFromSeed`, `contracts/private-vaults-delivery.ts:84`;
-`encodePaymentAddress`, `:100`; `decodePaymentAddress`, `:106`.
+Source: `encryptionKeysFromSeed`, `contracts/private-vaults-delivery.ts:121`;
+`encodePaymentAddress`, `:148`; `decodePaymentAddress`, `:155`.
 
 The seed alone recovers all vaults of a party.
+
+The seed must have 32 bytes or more (`MIN_SEED_SIZE`), as bytes or as hex
+text. A shorter seed, or a text that is not hex (for example a mnemonic),
+makes `encryptionKeysFromSeed` throw. A short seed gives a key that anyone can
+calculate (`docs/AUDIT.md`, LP-05). For a mnemonic wallet, give the BIP-39
+seed bytes, not the words.
 
 **Browser DApp (`ui/`).** A browser wallet does not give its seed to a DApp.
 Thus the browser makes a random X25519 key one time

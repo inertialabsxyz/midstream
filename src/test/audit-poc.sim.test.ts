@@ -179,23 +179,21 @@ describe('AUDIT-03 (fixed): the scan ignores a false payee vault', () => {
   });
 });
 
-// LP-05, partly fixed (the strict hexToBytes of the main branch): a mnemonic
-// is refused now. The first two tests are regression tests. The last test
-// shows the fault that remains: a short seed is accepted.
-describe('AUDIT-04: encryptionKeysFromSeed with a text that is not a usable seed', () => {
-  it('refuses a mnemonic (fixed)', () => {
-    expect(() => encryptionKeysFromSeed('zoo zone zero youth young you yellow year yard wrong write wrist')).toThrow('Not a hex string');
+// LP-05 is fixed: a mnemonic is refused (the strict hexToBytes of the main
+// branch), and a seed with less than 32 bytes is refused. These are regression
+// tests: they pass when the weak seed is REFUSED.
+describe('AUDIT-04 (fixed): encryptionKeysFromSeed refuses a seed that gives a key that anyone can calculate', () => {
+  it('refuses a mnemonic', () => {
+    expect(() => encryptionKeysFromSeed('zoo zone zero youth young you yellow year yard wrong write wrist')).toThrow('not hex');
   });
 
-  it('refuses a mnemonic that starts with hex letters (fixed)', () => {
-    expect(() => encryptionKeysFromSeed('abandon ability able about above absent absorb abstract absurd abuse access accident')).toThrow(
-      'Not a hex string',
-    );
+  it('refuses a mnemonic that starts with hex letters', () => {
+    expect(() => encryptionKeysFromSeed('abandon ability able about above absent absorb abstract absurd abuse access accident')).toThrow('not hex');
   });
 
-  it('still accepts a short seed: 1 byte, or none, gives a key that anyone can calculate (open)', () => {
-    expect(encryptionKeysFromSeed('ab').secretKey).toEqual(encryptionKeysFromSeed(Uint8Array.of(0xab)).secretKey);
-    expect(encryptionKeysFromSeed(new Uint8Array(0)).secretKey).toHaveLength(32);
+  it('refuses a short seed: 1 byte as hex, and an empty seed', () => {
+    expect(() => encryptionKeysFromSeed('ab')).toThrow('32 bytes or more');
+    expect(() => encryptionKeysFromSeed(new Uint8Array(0))).toThrow('32 bytes or more');
   });
 });
 
