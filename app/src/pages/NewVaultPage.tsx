@@ -85,10 +85,22 @@ function usePayeeChecks(rows: PayeeRow[]): PayeeCheck[] {
         if (a.zswapEncKey === undefined) {
           return { ok: false, error: 'This is an old, short payment address. Ask the payee for the address on their "Get paid" page.' };
         }
-        const mine =
-          bytesToHex(a.coinKey) === session.coinPublicKey.toLowerCase() ||
-          allKeys(noteKeys).some((k) => bytesToHex(k.publicKey) === bytesToHex(a.encKey));
-        if (mine) return { ok: false, error: 'This is your own payment address. Use the address of the person that you pay.' };
+        if (bytesToHex(a.coinKey) === session.coinPublicKey.toLowerCase()) {
+          return {
+            ok: false,
+            error:
+              'This address is for the wallet account that is connected now. Use the address of the person that you pay. ' +
+              'Note: two wallets made from the same recovery phrase have the same account.',
+          };
+        }
+        if (allKeys(noteKeys).some((k) => bytesToHex(k.publicKey) === bytesToHex(a.encKey))) {
+          return {
+            ok: false,
+            error:
+              'This address has one of your note keys, but a different wallet account. Only you can read its vaults. ' +
+              'Use the address of the person that you pay.',
+          };
+        }
         const id = bytesToHex(a.coinKey) + bytesToHex(a.encKey);
         if (seen.has(id)) return { ok: false, error: 'This payee is already in the list. Give one amount for each payee.' };
         seen.add(id);
