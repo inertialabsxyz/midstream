@@ -9,6 +9,9 @@ import { Button, Card, Field, Input, Notice, PageTitle, Row, Select, Spinner, Te
 import { decodePaymentAddress } from '../../../contracts/private-vaults-delivery.js';
 import { createVault } from '../midnight/private-vault-api';
 import { formatAmount } from '../midnight/common';
+import { allKeys } from '../midnight/note-key';
+import { forgetPayLink, readPayLink, shortAddress } from '../midnight/pay-link';
+import { bytesToHex } from '../midnight/common';
 import { nowClock } from '../midnight/vault-view';
 
 const HOUR = 3_600n;
@@ -48,6 +51,7 @@ const fromLocalInput = (t: string): bigint | null => {
 };
 
 function usePayeeCheck(text: string): { ok: boolean; error: string | null } {
+  const { session, noteKeys } = useApp();
   return useMemo(() => {
     const t = text.trim();
     if (!t) return { ok: false, error: null };
@@ -56,11 +60,15 @@ function usePayeeCheck(text: string): { ok: boolean; error: string | null } {
       if (a.zswapEncKey === undefined) {
         return { ok: false, error: 'This is an old, short payment address. Ask the payee for the address on their "Get paid" page.' };
       }
+      const mine =
+        bytesToHex(a.coinKey) === session.coinPublicKey.toLowerCase() ||
+        allKeys(noteKeys).some((k) => bytesToHex(k.publicKey) === bytesToHex(a.encKey));
+      if (mine) return { ok: false, error: 'This is your own payment address. Use the address of the person that you pay.' };
       return { ok: true, error: null };
     } catch {
       return { ok: false, error: 'This is not a payment address. A payment address starts with "pvault1".' };
     }
-  }, [text]);
+  }, [text, session.coinPublicKey, noteKeys]);
 }
 
 /** "about 1,250 USDx a day", or per hour for a period shorter than 2 days. */
@@ -78,7 +86,10 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
   const { fmt, fmtWithSymbol, parse, decimals, info } = useTokens();
   const rateText = useRateText();
   const { tokens, error: tokensError, loading, reload } = useShieldedBalances();
-  const [payee, setPayee] = useState('');
+  // From a payment link (#pay/<address>), if the user opened one.
+  const [fromLink] = useState(() => readPayLink());
+  const badLink = !fromLink && window.location.hash.startsWith('#pay/');
+  const [payee, setPayee] = useState(fromLink ?? '');
   const [colorHex, setColorHex] = useState<string | null>(null);
   const [amountText, setAmountText] = useState('');
   const [startNow, setStartNow] = useState(true);
@@ -141,6 +152,7 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
         { payeeAddress: payee, colorHex: token.colorHex, amount: plan.value, start, end },
         progress,
       );
+      forgetPayLink();
       progress('Done. Updating your vaults…');
       await refreshVaults();
       onDone();
@@ -151,12 +163,23 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
       <PageTitle title="New vault" subtitle="Lock tokens for a payee. They release steadily from the start to the end." />
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <Card className="space-y-6">
+          {fromLink && payee.trim() === fromLink && (
+            <Notice kind="info">
+              From the payment link: <span className="font-mono">{shortAddress(fromLink)}</span>. Check the start and the end of the
+              address with the payee before you lock tokens.
+            </Notice>
+          )}
+          {badLink && <Notice kind="warn">The link that you opened has no valid payment address. Ask the payee for a new link.</Notice>}
           <Field
             label="Payee's payment address"
             error={payeeCheck.error}
             hint={payeeCheck.ok ? '✓ Valid payment address' : 'The payee gets it on their "Get paid" page.'}
           >
-            <TextArea rows={3} placeholder="pvault1…" value={payee} onChange={(e) => setPayee(e.target.value)} spellCheck={false} />
+            <TextArea rows={3} placeholder="pvault1…" value={payee}
+              onChange={(e) => {
+                setPayee(e.target.value);
+                if (!e.target.value.trim()) forgetPayLink();
+              }} spellCheck={false} />
           </Field>
 
           <fieldset>

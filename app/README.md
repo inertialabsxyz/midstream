@@ -10,14 +10,19 @@ for all three contracts is in `ui/`.
 |---|---|
 | **Vaults** | See all the vaults of the user: as payee, as payer, or both. Each vault shows the amount, the token, the period, the status and an estimate of the amount that is due now. The payee can take what is due. The payer and the payee can stop the vault. **Activity** on each card shows the create, the claims and the stop, with amounts and dates. |
 | **New vault** | The payer locks a shielded token for a payee. The token list shows the shielded tokens in the wallet. The period has presets (1 hour to 1 year), a custom length (a number of minutes, hours, days, weeks or months) or an end date. |
-| **Get paid** | The payee copies the payment address and gives it to the payer. This page does not need a contract address. |
+| **Get paid** | The payee shares a link (`<app URL>#pay/<address>`): a Share button (the system share sheet, where the browser has one), Copy link, and a QR code of the link. The address shows in short form, with the full form on request. This page does not need a contract address. |
 | **Wallet** (header button) | NIGHT and DUST (with hints when fees cannot be paid), the shielded tokens with their names, and the vault activity of all vaults. |
 | **Settings** | The contract address (one for each network), the token names, the recovery key (download and restore), the proof mode, and the connection data. |
 
 The two ways to start:
 
-1. **The payee starts.** The payee opens **Get paid** and sends the payment
-   address to the payer. The payer opens **New vault** and pastes it.
+1. **The payee starts.** The payee opens **Get paid** and sends the link (or
+   shows the QR code). The link opens the app for the payer. After the payer
+   connects and unlocks, **New vault** opens with the payee filled in. The
+   app keeps the link for the browser tab until the vault is made, also if
+   the payer must set the contract first. The address is after `#`, so the
+   server of the app does not see it. New vault refuses the user's own
+   address.
 2. **The payer starts.** The payer asks the payee for the payment address,
    then makes the vault. The vault shows in **Vaults** for both parties.
 
@@ -98,6 +103,8 @@ An operator can also give default token names with `VITE_TOKEN_LIST`.
 | `src/midnight/vault-view.ts` | The vault list for the pages: roles, status, due now, cancel split |
 | `src/midnight/settings.ts` | The settings in localStorage |
 | `src/midnight/tokens.ts` | Token names, decimal format and input |
+| `src/midnight/pay-link.ts` | The payment link: make, read, keep for the tab |
+| `src/components/QrCode.tsx` | QR code as SVG (`qrcode-generator`) |
 | `src/components/WalletPanel.tsx` | The wallet button and panel |
 | `src/components/VaultActivity.tsx` | The activity of one vault, and of all vaults |
 | `src/components/TokenEditor.tsx` | The dialog to name a token |

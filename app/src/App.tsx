@@ -12,6 +12,7 @@ import { Button, Card, Field, Input, Notice, Select } from './components/ui';
 import { useTask } from './components/task';
 import { shortKey } from './components/format';
 import { loadNoteKeys, type NoteKeys } from './midnight/note-key';
+import { readPayLink, shortAddress } from './midnight/pay-link';
 import { checkPassphrase, unlockPrivateState } from './midnight/private-state';
 import { DEFAULT_PROOF_SERVER_URL, type Session, readSession } from './midnight/providers';
 import { settings } from './midnight/settings';
@@ -92,8 +93,15 @@ function Welcome({ onConnected }: { onConnected: (s: Session) => void }) {
       onConnected(await readSession(api, '', proving));
     });
 
+  const payee = readPayLink();
   return (
     <Card className="space-y-5">
+      {payee && (
+        <Notice kind="info" title="You opened a payment link">
+          Connect your wallet to make a vault for <span className="font-mono">{shortAddress(payee)}</span>. You choose the amount
+          and the dates before anything is sent.
+        </Notice>
+      )}
       <div className="space-y-3 text-sm text-stone-700">
         <Step n={1}>A payer locks tokens in a vault for a payee.</Step>
         <Step n={2}>The tokens release steadily between a start date and an end date.</Step>
@@ -238,6 +246,8 @@ const PAGES: { id: Page; label: string }[] = [
 function usePage(): [Page, (p: Page) => void] {
   const read = (): Page => {
     const h = window.location.hash.slice(1);
+    // A payment link (#pay/<address>) opens New vault with the payee filled in.
+    if (h.startsWith('pay/')) return 'new';
     return PAGES.some((p) => p.id === h) ? (h as Page) : 'vaults';
   };
   const [page, setPage] = useState<Page>(read);
@@ -288,6 +298,9 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
         {!contractAddress && (page === 'vaults' || page === 'new') ? (
           <Notice kind="warn" title="Almost ready">
             <p>Add the address of the vault contract in Settings. Your provider gives you this address.</p>
+            {page === 'new' && readPayLink() && (
+              <p className="mt-1">The payment link is kept: open New vault again after you set the contract.</p>
+            )}
             <Button size="sm" className="mt-2" onClick={() => go('settings')}>
               Open Settings
             </Button>
