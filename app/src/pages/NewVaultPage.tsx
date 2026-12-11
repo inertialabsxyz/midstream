@@ -266,13 +266,13 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
               {tokens?.map((t) => (
                 <div
                   key={t.colorHex}
-                  className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${colorHex === t.colorHex ? 'border-brand-ring bg-brand-soft/50 ring-2 ring-brand-ring/30' : 'border-moss-300 hover:bg-moss-50'}`}
+                  className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${colorHex === t.colorHex ? 'border-brand-ring bg-white ring-1 ring-brand-ring' : 'border-moss-300 hover:bg-moss-50'}`}
                 >
                   <label className="flex flex-1 cursor-pointer items-center gap-3">
                     <input
                       type="radio"
                       name="token"
-                      className="accent-brand-text"
+                      className="radio"
                       checked={colorHex === t.colorHex}
                       onChange={() => {
                         setColorHex(t.colorHex);

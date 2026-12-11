@@ -292,14 +292,14 @@ function ProofSettings() {
     >
       <div className="space-y-2 text-sm">
         <label className="flex items-start gap-2">
-          <input type="radio" className="mt-0.5 accent-brand-text" checked={mode === 'wallet'} onChange={() => setMode('wallet')} />
+          <input type="radio" className="radio mt-0.5" checked={mode === 'wallet'} onChange={() => setMode('wallet')} />
           <span>
             <span className="font-medium">My wallet makes the proofs</span>
             <span className="block text-moss-500">Recommended. The wallet uses the proof server in its own settings.</span>
           </span>
         </label>
         <label className="flex items-start gap-2">
-          <input type="radio" className="mt-0.5 accent-brand-text" checked={mode === 'local'} onChange={() => setMode('local')} />
+          <input type="radio" className="radio mt-0.5" checked={mode === 'local'} onChange={() => setMode('local')} />
           <span>
             <span className="font-medium">A proof server on my computer</span>
             <span className="block text-moss-500">Do not use a public proof server: it would see your private data.</span>

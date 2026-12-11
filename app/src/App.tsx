@@ -284,7 +284,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
                 <button
                   key={p.id}
                   aria-current={page === p.id ? 'page' : undefined}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-medium ${page === p.id ? 'bg-brand-soft text-brand-text' : 'text-moss-600 hover:text-moss-900'}`}
+                  className={`rounded-lg px-3 py-1.5 text-sm font-medium ${page === p.id ? 'bg-nav-active text-nav-active-text' : 'text-moss-600 hover:text-moss-900'}`}
                   onClick={() => go(p.id)}
                 >
                   {p.label}
