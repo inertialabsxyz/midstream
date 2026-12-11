@@ -20,7 +20,7 @@ import {
   type WalletSecret,
   buildWallet,
 } from '../wallet.js';
-import { buildProviders, type VaultsProviders } from '../providers.js';
+import { buildProviders, ephemeralStore, type VaultsProviders } from '../providers.js';
 import {
   CompiledVaultsContract,
   createVaultsPrivateState,
@@ -132,7 +132,7 @@ describe(`Vaults Contract (${network})`, () => {
       logger.info(`Wallet NIGHT balance on '${network}': ${nightBalance}`);
     }
 
-    providers = buildProviders(wallet, zkConfigPath, config);
+    providers = buildProviders(wallet, zkConfigPath, config, ephemeralStore());
 
     logger.info(`Providers initialized on '${network}'. Ready to test!`);
   });
@@ -169,7 +169,9 @@ describe(`Vaults Contract (${network})`, () => {
     const deployed = await deployContract(providers, {
       compiledContract: CompiledVaultsContract,
       privateStateId: PRIVATE_STATE_ID,
-      initialPrivateState: createVaultsPrivateState(),
+      // A test: a random depositor key, not recoverable. A DApp gives
+      // vaultsSecretKeyFrom(root) (docs/AUDIT.md, LP-06).
+      initialPrivateState: createVaultsPrivateState(new Uint8Array(randomBytes(32))),
     });
     contractAddress = deployed.deployTxData.public.contractAddress;
     logger.info(`Contract deployed at: ${contractAddress}`);

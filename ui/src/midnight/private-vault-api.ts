@@ -14,6 +14,7 @@ import {
   type ZswapKeys,
   decodePaymentAddress,
   encodePaymentAddress,
+  payoutEncKeyMappings,
   sealNote,
 } from '../../../contracts/private-vaults-delivery.js';
 import { createPrivateVaultsPrivateState, random32 } from '../../../contracts/private-vaults-witnesses.js';
@@ -100,23 +101,36 @@ export async function createVault(
   return { txId: res.public.txId, note };
 }
 
-/** Finds the vaults of the user from the chain, and follows each to its current note. */
-export const findVaults = (s: Session, providers: AnyProviders, address: string, keys: EncryptionKeys): Promise<ChainVault[]> =>
-  findVaultsOnChain(providers.publicDataProvider, s.indexerWsUri, address, keys);
+/**
+ * Finds the vaults of the user from the chain, and follows each to its current
+ * note. A vault is the user's only if it has both keys of the user (the note
+ * key and the wallet coin key) in one role. A vault in which the user is the
+ * payee must hold a token in `acceptedColorsHex` (docs/AUDIT.md, LP-03). The
+ * sealed note must give the wallet's own Zswap key, so that a payout by the
+ * other party reaches this wallet (LP-04).
+ */
+export const findVaults = (
+  s: Session,
+  providers: AnyProviders,
+  address: string,
+  keys: EncryptionKeys,
+  acceptedColorsHex: readonly string[],
+): Promise<ChainVault[]> =>
+  findVaultsOnChain(providers.publicDataProvider, s.indexerWsUri, address, {
+    keys,
+    coinKey: hexToBytes(s.coinPublicKey),
+    acceptedColors: acceptedColorsHex.map(hexToBytes),
+    zswapEncKey: hexToBytes(s.encryptionPublicKey),
+  });
 
 /**
  * The encryption key of each coin public key that can get a payout
- * (additionalCoinEncPublicKeyMappings, plan.md fact 18). The keys come from
- * the sealed note (format 0x02). For our own coin key, the wallet key.
+ * (additionalCoinEncPublicKeyMappings, plan.md fact 18). The keys of the
+ * parties come from the sealed note (format 0x02). For our own coin key,
+ * always the wallet key: a key in the note never replaces it (LP-04).
  */
-function encMappings(s: Session, v: ChainVault, note: Note): Map<string, string> {
-  const m = new Map<string, string>([[s.coinPublicKey, s.encryptionPublicKey]]);
-  if (v.zswapKeys) {
-    m.set(bytesToHex(note.payee.coinKey.bytes), bytesToHex(v.zswapKeys.payee));
-    m.set(bytesToHex(note.depositor.coinKey.bytes), bytesToHex(v.zswapKeys.depositor));
-  }
-  return m;
-}
+const encMappings = (s: Session, v: ChainVault, note: Note): Map<string, string> =>
+  payoutEncKeyMappings(note, v.zswapKeys, { coinKey: hexToBytes(s.coinPublicKey), zswapEncKey: hexToBytes(s.encryptionPublicKey) });
 
 /** True if a payout of this call goes to a party whose Zswap key we do not have. */
 export function missingZswapKey(s: Session, v: ChainVault, circuit: 'claim' | 'cancel'): boolean {

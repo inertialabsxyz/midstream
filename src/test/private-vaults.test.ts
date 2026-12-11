@@ -38,7 +38,7 @@ import pino from 'pino';
 
 import { getConfig } from '../config.js';
 import { buildWallet, syncWallet, type MidnightWalletProvider } from '../wallet.js';
-import { buildProviders, type VaultsProviders } from '../providers.js';
+import { buildProviders, ephemeralStore, type VaultsProviders } from '../providers.js';
 import {
   CompiledDemoTokenContract,
   CompiledPrivateVaultsContract,
@@ -276,9 +276,9 @@ describe('private vault, Phase 3 (devnet)', () => {
     encKeys.set(depositor, encryptionKeysFromSeed(TEST_WALLETS.depositor));
     encKeys.set(payee, encryptionKeysFromSeed(TEST_WALLETS.payee));
     encKeys.set(outsider, encryptionKeysFromSeed(TEST_WALLETS.outsider));
-    tokenProviders = buildProviders(depositor, demoTokenZkConfigPath, config);
+    tokenProviders = buildProviders(depositor, demoTokenZkConfigPath, config, ephemeralStore());
     const vaultProviders = (w: MidnightWalletProvider, who: string) => {
-      const p = buildProviders(w, privateVaultsZkConfigPath, config);
+      const p = buildProviders(w, privateVaultsZkConfigPath, config, ephemeralStore());
       return { ...p, proofProvider: timed(p.proofProvider, who) };
     };
     providers = vaultProviders(depositor, 'depositor');
@@ -333,7 +333,11 @@ describe('private vault, Phase 3 (devnet)', () => {
   // only. These tests run first, so that the vaults of this deploy are known.
   /** Finds the vaults of wallet `w` from the chain, with only its keys (Phases 5 and 6). */
   const scan = (w: MidnightWalletProvider, p: VaultsProviders) =>
-    findVaultsOnChain(p.publicDataProvider, config.indexerWS, vaultAddress, encKeys.get(w)!);
+    findVaultsOnChain(p.publicDataProvider, config.indexerWS, vaultAddress, {
+      keys: encKeys.get(w)!,
+      coinKey: recipientOf(w).bytes,
+      acceptedColors: [color.bytes],
+    });
   const commitmentHex = (n: Note) => Buffer.from(privateVaultsPureCircuits.noteCommitment(n)).toString('hex');
   const show = (f: ChainVault) =>
     `${f.role} total=${f.note.total} first mt_index=${f.firstCoinIndex} ${f.state.status} after ${f.state.claims} claim(s)` +

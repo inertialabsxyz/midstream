@@ -1,8 +1,9 @@
 // Finds the vaults of one party from the chain only (Phases 5 and 6).
 //
 // 1. Read the contract state from the indexer, and scan its inbox with the
-//    X25519 key of the party (scanInbox): this gives the first note of each
-//    vault for the party.
+//    identity of the party (scanInbox: its X25519 key, its coin key, and the
+//    token colors that it accepts as a payee): this gives the first note of
+//    each vault for the party.
 // 2. Read all calls of the contract from the indexer (subscription
 //    `contractActions`), with the zswap start and end index of each
 //    transaction, and find the createVault call that made the coin of each
@@ -31,7 +32,7 @@ import {
   ledger as privateVaultsLedger,
   pureCircuits as privateVaultsPureCircuits,
 } from '../contracts/managed/private-vaults/contract/index.js';
-import { type EncryptionKeys, type FoundVault, scanInbox } from '../contracts/private-vaults-delivery.js';
+import { type FoundVault, type ScanIdentity, scanInbox } from '../contracts/private-vaults-delivery.js';
 import { noteAfterClaim, nullifierOf, releasedAt } from '../contracts/private-vaults-tracking.js';
 import { coinIndexInTx, contractCoinCommitment } from './coin-index.js';
 
@@ -291,20 +292,21 @@ export type ChainVault = FoundVault & {
 };
 
 /**
- * Finds the vaults of the party with `keys` from the chain only, and follows
- * each to its current note. Ignores an inbox entry that does not decrypt or
- * verify (see scanInbox).
+ * Finds the vaults of the party `id` from the chain only, and follows each to
+ * its current note. Ignores an inbox entry that does not decrypt or verify,
+ * that does not have both keys of the party in one role, or that is a payee
+ * vault of a token that the party does not accept (see scanInbox).
  */
 export async function findVaultsOnChain(
   publicDataProvider: PublicDataProvider,
   indexerWs: string,
   contractAddress: string,
-  keys: EncryptionKeys,
+  id: ScanIdentity,
 ): Promise<ChainVault[]> {
   const read = await publicDataProvider.queryContractState(contractAddress);
   if (read === null) throw new Error(`No contract at ${contractAddress}`);
   const ledger = privateVaultsLedger(read.contractState.deserialize({ v9: ContractState }).data);
-  const found = scanInbox(ledger, keys, contractAddress);
+  const found = scanInbox(ledger, id, contractAddress);
   if (found.length === 0) return [];
   const calls = await vaultCalls(indexerWs, contractAddress);
   const out: ChainVault[] = [];

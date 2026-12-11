@@ -12,10 +12,12 @@ import {
   PrivateVaultsContract,
   createPrivateVaultsPrivateState,
   createVaultsPrivateState,
+  vaultsSecretKeyFrom,
   encryptionKeysFromSeed,
   ledger,
   privateVaultsLedger,
   privateVaultsWitnesses,
+  payoutEncKeyMappings,
   scanInbox,
   sealNote,
   witnesses,
@@ -151,38 +153,89 @@ describe('AUDIT-02 (fixed): a note with the same rho and salt cannot lock a vaul
   });
 });
 
-describe('AUDIT-03: the scan says "payee" for a vault that pays a different coin key', () => {
-  it('a vault with the payee encryption key and the depositor coin key is found as a payee vault', async () => {
+// LP-03 is fixed: the scan needs both keys of a role, and an accepted token
+// for a payee vault. These are now regression tests: they pass when the false
+// vault is IGNORED.
+describe('AUDIT-03 (fixed): the scan ignores a false payee vault', () => {
+  const PAYEE_ID = { keys: payeeKeys, coinKey: PAYEE.coinKey.bytes, acceptedColors: [COLOR] };
+
+  it('a vault with the payee encryption key and the depositor coin key is not found', async () => {
     const sim = await deployPrivate();
     const spoof = note({ payee: { coinKey: DEPOSITOR.coinKey, encKey: PAYEE.encKey } });
     const { ledger: l } = await create(sim, spoof);
-    const found = scanInbox(l, payeeKeys, sim.address);
-    expect(found).toHaveLength(1);
-    expect(found[0]!.role).toBe('payee');
-    // A claim by the "payee" pays the depositor.
-    sim.privateState = createPrivateVaultsPrivateState(found[0]!.note, 0n);
-    const out = await sim.at(END).call('claim', END);
-    expect(shieldedPaidByRecipient(out.zswap)).toEqual({ [hex(DEPOSITOR.coinKey.bytes)]: TOTAL });
+    expect(scanInbox(l, PAYEE_ID, sim.address)).toEqual([]);
   });
 
-  it('the scan also accepts any token color (for example, a token that anyone can mint)', async () => {
+  it('a vault of a token that the payee does not accept is not found', async () => {
     const sim = await deployPrivate();
     const worthless = note({ coin: simCoin(TOTAL, bytes32()) });
     const { ledger: l } = await create(sim, worthless);
-    expect(scanInbox(l, payeeKeys, sim.address)).toHaveLength(1);
+    expect(scanInbox(l, PAYEE_ID, sim.address)).toEqual([]);
+  });
+
+  it('control: the correct vault is found as a payee vault', async () => {
+    const sim = await deployPrivate();
+    const { ledger: l } = await create(sim, note());
+    expect(scanInbox(l, PAYEE_ID, sim.address).map((f) => [f.role, f.note.total])).toEqual([['payee', TOTAL]]);
   });
 });
 
-describe('AUDIT-04: encryptionKeysFromSeed with a text that is not hex', () => {
-  it('two different mnemonics give the same X25519 key pair (the key of an empty seed)', () => {
-    const a = encryptionKeysFromSeed('zoo zone zero youth young you yellow year yard wrong write wrist');
-    const b = encryptionKeysFromSeed('wolf wine wing winner window wild wide width wife whip west weird');
-    expect(a.secretKey).toEqual(b.secretKey);
-    expect(a.secretKey).toEqual(encryptionKeysFromSeed(new Uint8Array(0)).secretKey);
+// LP-05 is fixed: a mnemonic is refused (the strict hexToBytes of the main
+// branch), and a seed with less than 32 bytes is refused. These are regression
+// tests: they pass when the weak seed is REFUSED.
+describe('AUDIT-04 (fixed): encryptionKeysFromSeed refuses a seed that gives a key that anyone can calculate', () => {
+  it('refuses a mnemonic', () => {
+    expect(() => encryptionKeysFromSeed('zoo zone zero youth young you yellow year yard wrong write wrist')).toThrow('not hex');
   });
 
-  it('a mnemonic that starts with hex letters gives a 1-byte seed (256 possible keys)', () => {
-    const a = encryptionKeysFromSeed('abandon ability able about above absent absorb abstract absurd abuse access accident');
-    expect(a.secretKey).toEqual(encryptionKeysFromSeed(Uint8Array.of(0xab)).secretKey);
+  it('refuses a mnemonic that starts with hex letters', () => {
+    expect(() => encryptionKeysFromSeed('abandon ability able about above absent absorb abstract absurd abuse access accident')).toThrow('not hex');
+  });
+
+  it('refuses a short seed: 1 byte as hex, and an empty seed', () => {
+    expect(() => encryptionKeysFromSeed('ab')).toThrow('32 bytes or more');
+    expect(() => encryptionKeysFromSeed(new Uint8Array(0))).toThrow('32 bytes or more');
+  });
+});
+
+// LP-04 is fixed: the note gives the Zswap keys (format 0x02, main branch),
+// the scan checks the party's own key, and the caller's own key is never taken
+// from the note. These are regression tests: they pass when the attack FAILS.
+describe('AUDIT-05 (fixed): a depositor cannot hide the payouts of the payee with an incorrect Zswap key', () => {
+  const PAYEE_ZSWAP = bytes32();
+  const PAYEE_Z = { keys: payeeKeys, coinKey: PAYEE.coinKey.bytes, acceptedColors: [COLOR], zswapEncKey: PAYEE_ZSWAP };
+
+  it('the payee scan ignores a vault with an incorrect Zswap key for the payee', async () => {
+    const sim = await deployPrivate();
+    const n = note();
+    const { ledger: l } = await sim.at(T0).call('createVault', n, sealNote(n, sim.address, { payee: bytes32(), depositor: bytes32() }));
+    expect(scanInbox(l, PAYEE_Z, sim.address)).toEqual([]);
+  });
+
+  it("a payee claim maps the payee's coin key to its own wallet key, not to the key in the note", () => {
+    const n = note();
+    const m = payoutEncKeyMappings(n, { payee: bytes32(), depositor: bytes32() }, { coinKey: PAYEE.coinKey.bytes, zswapEncKey: PAYEE_ZSWAP });
+    expect(m.get(hex(PAYEE.coinKey.bytes))).toBe(hex(PAYEE_ZSWAP));
+  });
+});
+
+// LP-06 is fixed: the NIGHT vault depositor key comes from a root secret that
+// the user can recover. This is a regression test: it passes when the
+// depositor can cancel with only its root secret.
+describe('AUDIT-06 (fixed): the NIGHT vault depositor key is recoverable', () => {
+  it('a depositor that lost its store cancels with the key from its root secret', async () => {
+    const root = bytes32();
+    const payee = { bytes: bytes32() };
+    const refund = { bytes: bytes32() };
+    const sim = await Sim.deploy({ contract: new Contract(witnesses), ledger, privateState: createVaultsPrivateState(vaultsSecretKeyFrom(root)) });
+    const id = (await sim.at(T0).call('createVault', payee, refund, TOTAL, START, END)).result;
+    sim.privateState = createVaultsPrivateState(vaultsSecretKeyFrom(root)); // a new store, from the backup
+    const out = await sim.at(START + 100n).call('cancel', id, START + 100n);
+    expect(paidByAddress(out.effects)).toEqual({ [hex(payee.bytes)]: 100n, [hex(refund.bytes)]: 900n });
+  });
+
+  it('createVaultsPrivateState has no random default key', () => {
+    // @ts-expect-error the key is required
+    expect(() => createVaultsPrivateState()).toThrow();
   });
 });

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ZK_PATH } from '../midnight/contracts';
 import { STAR_PER_NIGHT, formatAmount, formatTime, nowSeconds, parseAmount, savedAddress, toUnixSeconds } from '../midnight/common';
 import * as api from '../midnight/night-vault-api';
+import { loadNoteKey } from '../midnight/note-key';
 import { useSession } from '../midnight/session-context';
 import { ContractCard } from './ContractCard';
 import { callSteps, useTask } from './task';
@@ -15,31 +16,49 @@ const night = (star: bigint) => `${formatAmount(star, NIGHT_DECIMALS)} NIGHT`;
 export function NightVaultPanel() {
   const { session, providersFor } = useSession();
   const [address, setAddress] = useState<string | null>(() => savedAddress.get(session.networkId, 'vaults'));
+  // The depositor key comes from the note key, so that the recovery key file
+  // also recovers it (docs/AUDIT.md, LP-06).
+  const [root, setRoot] = useState<Uint8Array | null | undefined>(undefined);
   const providers = () => providersFor(ZK_PATH.vaults);
+
+  useEffect(() => {
+    loadNoteKey(session).then(
+      (k) => setRoot(k?.secretKey ?? null),
+      () => setRoot(null),
+    );
+  }, [session]);
 
   return (
     <div className="space-y-6">
       <Notice>
-        NIGHT vault: the amounts, the times and the addresses of each vault are public. Only this browser can cancel the
-        vaults that it created (the depositor key is in the private state of this browser).
+        NIGHT vault: the amounts, the times and the addresses of each vault are public. Only the depositor key can cancel
+        a vault. This key comes from your note key, so the recovery key file (tab "Private vault") also recovers it.
       </Notice>
-      <ContractCard
-        title="NIGHT vault contract"
-        name="vaults"
-        networkId={session.networkId}
-        address={address}
-        setAddress={setAddress}
-        deploy={async () => api.deployVaults(await providers())}
-        join={async (a) => api.joinVaults(await providers(), a)}
-      />
-      {address && <NightVaults address={address} />}
+      {root === null && (
+        <Notice kind="warn">Make or restore the note key in the tab "Private vault" first. The NIGHT vault uses it for the depositor key.</Notice>
+      )}
+      {root && (
+        <>
+          <ContractCard
+            title="NIGHT vault contract"
+            name="vaults"
+            networkId={session.networkId}
+            address={address}
+            setAddress={setAddress}
+            deploy={async () => api.deployVaults(await providers(), root)}
+            join={async (a) => api.joinVaults(await providers(), a, root)}
+          />
+          {address && <NightVaults address={address} root={root} />}
+        </>
+      )}
     </div>
   );
 }
 
-function NightVaults({ address }: { address: string }) {
+function NightVaults({ address, root }: { address: string; root: Uint8Array }) {
   const { session, providersFor } = useSession();
   const [vaults, setVaults] = useState<api.NightVault[] | null>(null);
+  const [recoverable, setRecoverable] = useState(true);
   const [form, setForm] = useState(() => ({
     payee: '',
     refundTo: session.unshieldedAddress,
@@ -54,10 +73,11 @@ function NightVaults({ address }: { address: string }) {
     () =>
       list.run('Read the vaults', async () => {
         const p = await providersFor(ZK_PATH.vaults);
-        await api.joinVaults(p, address);
+        await api.joinVaults(p, address, root);
         setVaults(await api.readVaults(p, address));
+        setRecoverable(await api.depositorKeyIsRecoverable(p, address, root));
       }),
-    [address, providersFor],
+    [address, providersFor, root],
   );
   useEffect(() => void refresh(), [refresh]);
 
@@ -91,6 +111,12 @@ function NightVaults({ address }: { address: string }) {
   const now = nowSeconds();
   return (
     <>
+      {!recoverable && (
+        <Notice kind="warn">
+          This browser has a random depositor key for this contract, from an older version of this tool. The recovery key
+          file does not recover it. Do not delete the browser data while you have vaults here that you may want to cancel.
+        </Notice>
+      )}
       <Card title="Create a vault">
         <div className="grid gap-4 md:grid-cols-2">
           <Field label="Payee" hint="The unshielded address that gets the released NIGHT (mn_addr_…).">

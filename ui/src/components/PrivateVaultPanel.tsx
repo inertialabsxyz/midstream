@@ -211,7 +211,10 @@ function MyVaults({ address, keys }: { address: string; keys: EncryptionKeys }) 
         progress('Scan the inbox of the contract, and follow each vault on the chain…');
         const p = await providersFor(ZK_PATH.privateVaults);
         await pv.joinPrivateVaults(p, address);
-        setVaults(await pv.findVaults(session, p, address, keys));
+        // As a payee, this tool accepts only the demo token that it was set up with (docs/AUDIT.md, LP-03).
+        const tokenAddress = savedAddress.get(session.networkId, 'demo-token');
+        if (!tokenAddress) throw new Error('Set the demo token first: as a payee, the scan accepts only its token.');
+        setVaults(await pv.findVaults(session, p, address, keys, [tokenColorHex(tokenAddress)]));
       }),
     [address, keys, providersFor, scan.run, session],
   );

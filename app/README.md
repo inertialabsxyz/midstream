@@ -42,9 +42,14 @@ Then:
 3. Download the recovery key (Settings).
 4. In Settings, type the address of the private vault contract. To deploy one,
    use the developer UI (`make ui-dev`, tab "Private vault").
+5. In Settings, add the tokens that you accept as a payee (their token
+   colors). A vault in which you are the payee shows only if it holds one of
+   them. Anyone can make a token and a vault for you, so add only tokens that
+   you know (docs/AUDIT.md, LP-03).
 
-An operator can set the contract address at build time with
-`VITE_CONTRACT_ADDRESS` (see `.env.example`). The user can still change it.
+An operator can set the contract address and the accepted tokens at build
+time with `VITE_CONTRACT_ADDRESS` and `VITE_ACCEPTED_TOKENS` (see
+`.env.example`). The user can still change them.
 An operator can also give default token names with `VITE_TOKEN_LIST`.
 
 ## Notes

@@ -4,10 +4,14 @@
 // All data of a vault is public. The private state of this browser holds the
 // secret key of the depositor. Only that key can cancel the vaults that this
 // browser created.
+//
+// The key comes from the note key of the private vault (vaultsSecretKeyFrom),
+// so the recovery key file of the note key also recovers it. A key that only
+// the browser store holds is lost with the store (docs/AUDIT.md, LP-06).
 import { deployContract, submitCallTx } from '@midnight-ntwrk/midnight-js-contracts';
 import { MidnightBech32m, UnshieldedAddress } from '@midnightntwrk/wallet-sdk-address-format';
 import { ledger, pureCircuits, type Vault } from '../../../contracts/managed/vaults/contract/index.js';
-import { createVaultsPrivateState, type VaultsPrivateState } from '../../../contracts/witnesses.js';
+import { createVaultsPrivateState, vaultsSecretKeyFrom, type VaultsPrivateState } from '../../../contracts/witnesses.js';
 import { CompiledVaults, PRIVATE_STATE_ID } from './contracts';
 import {
   type AnyProviders,
@@ -27,23 +31,39 @@ export function userAddress(bech32: string, networkId: string): { bytes: Uint8Ar
   return { bytes: new Uint8Array(decoded.data) };
 }
 
-export async function deployVaults(providers: AnyProviders): Promise<string> {
+/** The depositor private state that the root secret (the note key) gives. */
+const derivedState = (root: Uint8Array): VaultsPrivateState => createVaultsPrivateState(vaultsSecretKeyFrom(root));
+
+export async function deployVaults(providers: AnyProviders, root: Uint8Array): Promise<string> {
   const deployed = await deployContract(providers, {
     compiledContract: CompiledVaults,
     privateStateId: ID,
-    initialPrivateState: createVaultsPrivateState(),
+    initialPrivateState: derivedState(root),
   } as unknown as DeployOptions);
   return deployed.deployTxData.public.contractAddress;
 }
 
 /**
  * Makes sure that this browser has a private state for the contract. It does
- * not replace a private state that exists: that holds the depositor key.
+ * not replace a private state that exists: that holds the depositor key of
+ * the vaults that this browser created. A new private state gets the key from
+ * the root secret.
  */
-export async function joinVaults(providers: AnyProviders, address: string): Promise<void> {
+export async function joinVaults(providers: AnyProviders, address: string, root: Uint8Array): Promise<void> {
   await contractStateData(providers, address);
   const store = providers.privateStateProvider.forContract(address);
-  if ((await store.get(ID)) === null) await store.set(ID, createVaultsPrivateState());
+  if ((await store.get(ID)) === null) await store.set(ID, derivedState(root));
+}
+
+/**
+ * True if the depositor key of this browser for the contract is the key that
+ * the root secret gives. False for a random key from an older version of this
+ * tool: the recovery key file does not recover it.
+ */
+export async function depositorKeyIsRecoverable(providers: AnyProviders, address: string, root: Uint8Array): Promise<boolean> {
+  const ps = (await providers.privateStateProvider.forContract(address).get(ID)) as VaultsPrivateState | null;
+  const derived = vaultsSecretKeyFrom(root);
+  return ps !== null && ps.secretKey.length === derived.length && ps.secretKey.every((x, i) => x === derived[i]);
 }
 
 export type NightVault = { id: bigint; vault: Vault; mine: boolean };

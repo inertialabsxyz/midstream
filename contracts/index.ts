@@ -10,7 +10,7 @@ export {
   type PureCircuits,
   type Vault,
 } from './managed/vaults/contract/index.js';
-export { witnesses, createVaultsPrivateState, type VaultsPrivateState } from './witnesses.js';
+export { witnesses, createVaultsPrivateState, vaultsSecretKeyFrom, MIN_ROOT_SIZE, type VaultsPrivateState } from './witnesses.js';
 import { witnesses } from './witnesses.js';
 import { Contract } from './managed/vaults/contract';
 

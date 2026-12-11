@@ -29,6 +29,26 @@ export const settings = {
       else localStorage.removeItem(key(`backup:${account}`));
     },
   },
+  /**
+   * The token colors (64 hex digits each) that the user accepts as a payee,
+   * for each network. The vault scan ignores a payee vault of any other token
+   * (docs/AUDIT.md, LP-03). Default: VITE_ACCEPTED_TOKENS.
+   */
+  acceptedTokens: {
+    get: (networkId: string): string[] => {
+      const saved = localStorage.getItem(key(`${networkId}:acceptedTokens`));
+      if (saved !== null) {
+        try {
+          const list = JSON.parse(saved) as unknown;
+          if (Array.isArray(list)) return list.filter((x): x is string => typeof x === 'string' && isTokenColor(x));
+        } catch {
+          // A damaged value: use the default.
+        }
+      }
+      return defaultTokens(networkId);
+    },
+    set: (networkId: string, colors: string[]) => localStorage.setItem(key(`${networkId}:acceptedTokens`), JSON.stringify(colors)),
+  },
   /** True after the user made a passphrase for this wallet account in this browser. */
   hasStore: {
     get: (account: string): boolean => localStorage.getItem(key(`store:${account}`)) === 'yes',
@@ -41,6 +61,27 @@ function defaultContract(networkId: string): string | null {
   const fromEnv = import.meta.env.VITE_CONTRACT_ADDRESS;
   const envNetwork = import.meta.env.VITE_NETWORK_ID ?? 'undeployed';
   return fromEnv && envNetwork === networkId ? fromEnv : null;
+}
+
+/** A token color is 64 hexadecimal digits (lower case). */
+const isTokenColor = (t: string) => /^[0-9a-f]{64}$/.test(t);
+
+/** An operator can give the accepted tokens at build time (VITE_ACCEPTED_TOKENS, comma-separated). */
+function defaultTokens(networkId: string): string[] {
+  const fromEnv = import.meta.env.VITE_ACCEPTED_TOKENS;
+  const envNetwork = import.meta.env.VITE_NETWORK_ID ?? 'undeployed';
+  if (!fromEnv || envNetwork !== networkId) return [];
+  return fromEnv.split(',').map((t) => t.trim().replace(/^0x/, '').toLowerCase()).filter(isTokenColor);
+}
+
+/**
+ * Reads a list of token colors: one for each line, or separated by commas or
+ * spaces. Throws for an entry that is not 64 hexadecimal digits.
+ */
+export function parseTokenColors(text: string): string[] {
+  const list = text.split(/[\s,]+/).map((t) => t.trim().replace(/^0x/, '').toLowerCase()).filter((t) => t !== '');
+  for (const t of list) if (!isTokenColor(t)) throw new Error(`"${t}" is not a token color (64 hexadecimal characters)`);
+  return [...new Set(list)];
 }
 
 /** A contract address is hexadecimal (64 digits or more). The app then reads the contract to check it. */

@@ -1,4 +1,5 @@
-// Settings: the contract address, the recovery key, the proofs, the network.
+// Settings: the contract address, the accepted tokens, the recovery key, the
+// proofs, the network.
 import { useState } from 'react';
 import { useApp, useTokens } from '../app-state';
 import { useShieldedBalances } from '../components/balances';
@@ -9,7 +10,7 @@ import { Button, Card, Field, Input, Modal, Notice, PageTitle, Row, TextArea } f
 import { contractStateData } from '../midnight/common';
 import { backupText, parseBackup, saveNoteKey } from '../midnight/note-key';
 import { DEFAULT_PROOF_SERVER_URL, type ProvingMode } from '../midnight/providers';
-import { normalizeContractAddress } from '../midnight/settings';
+import { normalizeContractAddress, parseTokenColors } from '../midnight/settings';
 import { NETWORKS } from '../midnight/wallet';
 
 export function SettingsPage() {
@@ -18,6 +19,7 @@ export function SettingsPage() {
       <PageTitle title="Settings" />
       <div className="space-y-6">
         <ContractSettings />
+        <AcceptedTokens />
         <TokenNames />
         <RecoveryKey />
         <ProofSettings />
@@ -111,6 +113,50 @@ function TokenNames() {
         </Button>
       </div>
       <TokenEditor colorHex={editing} sample={balances.tokens?.find((t) => t.colorHex === editing)?.balance} onClose={() => setEditing(null)} />
+    </Section>
+  );
+}
+
+// docs/AUDIT.md, LP-03: anyone can make a vault for you with a token that
+// they minted. The app shows a vault in which you are the payee only if its
+// token is in this list.
+function AcceptedTokens() {
+  const { acceptedTokens, setAcceptedTokens, refreshVaults } = useApp();
+  const [text, setText] = useState(acceptedTokens.join('\n'));
+  const task = useTask();
+  const save = () =>
+    task.run('Saving…', async () => {
+      const colors = parseTokenColors(text);
+      setAcceptedTokens(colors);
+      setText(colors.join('\n'));
+      void refreshVaults();
+      return colors.length === 0
+        ? 'Saved. With no token, the app finds no vaults.'
+        : `Saved. The app shows payee vaults of ${colors.length === 1 ? 'this token' : `these ${colors.length} tokens`} only.`;
+    });
+  return (
+    <Section
+      title="Accepted tokens"
+      description="A vault in which you are the payee shows only if it holds one of these tokens. Anyone can make a token, so add only tokens that you know."
+    >
+      {acceptedTokens.length === 0 ? (
+        <Notice kind="warn">No token is accepted. The app cannot show your vaults.</Notice>
+      ) : (
+        <div className="flex flex-wrap gap-3">
+          {acceptedTokens.map((c) => (
+            <span key={c} title={c}>
+              <Token colorHex={c} />
+            </span>
+          ))}
+        </div>
+      )}
+      <Field label="Token colors" hint="One token color (64 hexadecimal characters) on each line. Your provider gives you these.">
+        <TextArea rows={3} className="font-mono text-sm" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} />
+      </Field>
+      <Button busy={task.busy} disabled={text.trim() === acceptedTokens.join('\n')} onClick={() => void save()}>
+        Save
+      </Button>
+      {task.view}
     </Section>
   );
 }

@@ -373,10 +373,16 @@ flowchart LR
   end
 ```
 
-Source: `encryptionKeysFromSeed`, `contracts/private-vaults-delivery.ts:84`;
-`encodePaymentAddress`, `:100`; `decodePaymentAddress`, `:106`.
+Source: `encryptionKeysFromSeed`, `contracts/private-vaults-delivery.ts:121`;
+`encodePaymentAddress`, `:148`; `decodePaymentAddress`, `:155`.
 
 The seed alone recovers all vaults of a party.
+
+The seed must have 32 bytes or more (`MIN_SEED_SIZE`), as bytes or as hex
+text. A shorter seed, or a text that is not hex (for example a mnemonic),
+makes `encryptionKeysFromSeed` throw. A short seed gives a key that anyone can
+calculate (`docs/AUDIT.md`, LP-05). For a mnemonic wallet, give the BIP-39
+seed bytes, not the words.
 
 **Browser DApp (`ui/`).** A browser wallet does not give its seed to a DApp.
 Thus the browser makes a random X25519 key one time
@@ -440,7 +446,9 @@ flowchart TB
     S5{"Format byte 0x01 or 0x02<br/>and zero padding?"}
     S6{"noteCommitment(note)<br/>== the inbox key?"}
     S7{"The commitment is<br/>a leaf of notes?"}
-    S8{"encKey of the party is<br/>payee.encKey or depositor.encKey?"}
+    S8{"BOTH keys of the party (X25519 key<br/>and coin key) are the keys of<br/>payee, or of depositor?"}
+    S9{"Role payee: coin.color is in<br/>the accepted colors of the party?"}
+    S10{"Party gave its Zswap key: format 0x02,<br/>and that key for each role of the party?"}
     OK["Keep: {commitment, note, role}"]
     IG["Ignore the entry"]
     S0 --> S1
@@ -457,12 +465,16 @@ flowchart TB
     S7 -- no --> IG
     S7 -- yes --> S8
     S8 -- no --> IG
-    S8 -- yes --> OK
+    S8 -- yes --> S9
+    S9 -- no --> IG
+    S9 -- yes --> S10
+    S10 -- no --> IG
+    S10 -- yes --> OK
   end
 ```
 
 Source: `openNote`, `contracts/private-vaults-delivery.ts:213-247`;
-`scanInbox`, `:259-276`.
+`roleOf`, `:346`; `scanInbox`, `:368-389`.
 
 Properties:
 
@@ -473,6 +485,26 @@ Properties:
 - The header does not name the recipients. The ephemeral key is new for each
   vault.
 - A scan never fails on a bad entry. It ignores the entry.
+- A role needs both keys of the party (`ScanIdentity`). The X25519 key only
+  lets the party read the note. The coin key gets the payouts. Without this
+  rule, a depositor could make a vault with the payee's X25519 key and its own
+  coin key: the payee's DApp would show "a vault for you", and each claim
+  would pay the depositor (`docs/AUDIT.md`, LP-03).
+- In the payee role, the scan accepts only the token colors that the party
+  gives (`acceptedColors`). A vault of a token that anyone can mint is
+  ignored. The depositor role has no token check: the depositor chose the
+  token. An empty `acceptedColors` makes the scan throw.
+- The DApps give the accepted colors: `ui/` accepts its demo token, and
+  `app/` accepts the tokens in its Settings (default `VITE_ACCEPTED_TOKENS`).
+- When the party gives its own Zswap encryption key (`zswapEncKey`, both
+  DApps do), the scan accepts only a format 0x02 note that gives this key for
+  each role of the party (`ownZswapKeyAgrees`, `:369`). Otherwise the other
+  party could make a payout (for example a cancel by the depositor) to a coin
+  that the party's wallet cannot see (`docs/AUDIT.md`, LP-04). A party cannot
+  check the key of the other party: that is the other party's own risk.
+- The scan does not know the terms that the parties agreed. The DApp must
+  show the total, start, end, token and the other party before the user
+  trusts a vault.
 
 ---
 
@@ -622,8 +654,13 @@ sequenceDiagram
 
 The payout to the party that is not the caller needs its encryption public key
 in `additionalCoinEncPublicKeyMappings` (plan fact 18). Without it, the wallet
-cannot make the output for the other party. See `call`,
-`src/test/private-vaults.test.ts:170-176`.
+cannot make the output for the other party. The devnet tests take the keys
+from the wallet objects (`call`, `src/test/private-vaults.test.ts:170-176`).
+The DApps take them from the sealed note (format 0x02) with
+`payoutEncKeyMappings` (`contracts/private-vaults-delivery.ts:430`). The key
+of the caller always comes from the caller's own wallet. A key in the note
+never replaces it, so an incorrect key in the note cannot hide the caller's
+own payout (`docs/AUDIT.md`, LP-04).
 
 ---
 
@@ -641,7 +678,7 @@ sequenceDiagram
   participant IX as Indexer
   A->>IX: queryContractState(contract) (HTTP)
   IX-->>A: contract state (notes, nullifiers, inbox)
-  A->>A: scanInbox with own X25519 key (section 7.3)
+  A->>A: scanInbox with own X25519 key, coin key and accepted colors (section 7.3)
   alt no vault found
     A-->>A: return []
   else one or more vaults
@@ -804,6 +841,17 @@ chain and no fee is lost.
 `depositorKey(id, sk) = persistentHash([pad(32,"escrow:vault:depositor"), id, sk])`
 (`contracts/vaults.compact:59`). The vault id is in the hash, so two vaults of
 one depositor do not show the same key.
+
+The depositor secret key `sk` comes from a root secret that the user can
+recover: `sk = vaultsSecretKeyFrom(root) = HKDF-SHA256(root, info =
+"night-vault:depositor:v1")` (`contracts/witnesses.ts:32`). The root is the
+wallet seed in Node.js, and the note key of the private vault in the browser
+(`ui/`), which is in the recovery key file. If the store is lost, the root
+gives the same key, and the depositor can still cancel (`docs/AUDIT.md`,
+LP-06). `createVaultsPrivateState` has no random default key. The private
+state store has a password that the caller gives (`src/providers.ts`,
+`PrivateStore`); the tests use `ephemeralStore()`, a new store with a random
+password.
 
 ### 12.2 Swimlane
 
@@ -968,6 +1016,8 @@ property.
 | V17 | The payee finds the vault with only its seed and the chain | `findVaultsOnChain` | devnet "the payee, with only the chain…" |
 | V18 | A bad inbox entry is ignored, and the scan does not fail | `scanInbox` | devnet "a vault with a garbage ciphertext…" |
 | V19 | The depositor recovers all its vaults with its seed | `scanInbox` role check | devnet "the depositor recovers all its vaults…" |
+| V19a | A vault with only one key of a role, or a payee vault of a token that the party does not accept, is ignored | `roleOf`, `scanInbox` | sim "scan identity checks (LP-03)", `audit-poc` AUDIT-03 |
+| V19b | With its Zswap key, a party ignores a vault whose note does not give that key for its role; the caller's own payout key comes from its wallet | `ownZswapKeyAgrees`, `payoutEncKeyMappings` | sim "Zswap keys for the payouts (LP-04)", `audit-poc` AUDIT-05 |
 | V20 | Either party follows the vault after claims, with no message | `followVault` | devnet Phase 6 tests (2) |
 | V21 | The calculated change nonce is the nonce of the circuit | `changeNonce` | sim "calculates the change nonce…" (3 claims) |
 | V22 | The follower reads the correct `now` from the transcript | `callTime`, `src/private-vault-scan.ts:172` | sim "callTime reads `now` from the public transcript…"; devnet Phase 6 tests |

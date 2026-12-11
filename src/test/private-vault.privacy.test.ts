@@ -29,7 +29,7 @@ import pino from 'pino';
 
 import { getConfig } from '../config.js';
 import { buildWallet, syncWallet, type MidnightWalletProvider } from '../wallet.js';
-import { buildProviders, type VaultsProviders } from '../providers.js';
+import { buildProviders, ephemeralStore, type VaultsProviders } from '../providers.js';
 import {
   CompiledDemoTokenContract,
   CompiledPrivateVaultsContract,
@@ -183,7 +183,11 @@ describe('private vault privacy proof (Phase 7, devnet)', () => {
 
   /** The current note of the vault, as wallet `w` finds it from the chain only. */
   const current = async (w: MidnightWalletProvider, p: VaultsProviders) => {
-    const found = (await findVaultsOnChain(p.publicDataProvider, config.indexerWS, vaultAddress, keys.get(w)!)) as ChainVault[];
+    const found = (await findVaultsOnChain(p.publicDataProvider, config.indexerWS, vaultAddress, {
+      keys: keys.get(w)!,
+      coinKey: recipientOf(w).bytes,
+      acceptedColors: [color.bytes],
+    })) as ChainVault[];
     expect(found).toHaveLength(1);
     const s = found[0]!.state;
     if (s.status !== 'open') throw new Error(`The vault is ${s.status}`);
@@ -212,8 +216,8 @@ describe('private vault privacy proof (Phase 7, devnet)', () => {
     payee = await open(TEST_WALLETS.payee);
     keys.set(depositor, encryptionKeysFromSeed(TEST_WALLETS.depositor));
     keys.set(payee, encryptionKeysFromSeed(TEST_WALLETS.payee));
-    providers = buildProviders(depositor, privateVaultsZkConfigPath, config);
-    payeeProviders = buildProviders(payee, privateVaultsZkConfigPath, config);
+    providers = buildProviders(depositor, privateVaultsZkConfigPath, config, ephemeralStore());
+    payeeProviders = buildProviders(payee, privateVaultsZkConfigPath, config, ephemeralStore());
   });
 
   afterAll(async () => {
@@ -222,7 +226,7 @@ describe('private vault privacy proof (Phase 7, devnet)', () => {
   });
 
   it('runs the flow: create, claim, claim, cancel (each party with only the chain)', async () => {
-    const tokenProviders = buildProviders(depositor, demoTokenZkConfigPath, config);
+    const tokenProviders = buildProviders(depositor, demoTokenZkConfigPath, config, ephemeralStore());
     const token = await deployContract(tokenProviders, { compiledContract: CompiledDemoTokenContract } as unknown as Parameters<typeof deployContract>[1]);
     color = tokenColor(DEMO_TOKEN_DOMAIN, token.deployTxData.public.contractAddress);
     const before = await shieldedBalance(depositor, color);
