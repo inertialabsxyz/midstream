@@ -1,7 +1,8 @@
 // NIGHT and DUST of the connected wallet. NIGHT does not pay fees: it makes
 // DUST after you register it for DUST generation in the wallet. Every
 // transaction pays its fee in DUST.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { usePoll } from './poll';
 import type { ConnectedAPI } from '@midnightntwrk/dapp-connector-api';
 import { formatUnits } from '../midnight/tokens';
 import { errorText } from '../midnight/wallet';
@@ -15,30 +16,23 @@ const POLL_MS = 10_000;
 
 export type Funds = { night: bigint; dust: bigint; cap: bigint };
 
-/** NIGHT and DUST, read again every 10 s. */
+/** NIGHT and DUST, read again every 10 s while the tab is visible. */
 export function useFunds(api: ConnectedAPI) {
   const [funds, setFunds] = useState<Funds | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let stop = false;
-    const read = async () => {
-      try {
-        const [unshielded, dust] = await Promise.all([api.getUnshieldedBalances(), api.getDustBalance()]);
-        if (!stop) {
-          setFunds({ night: unshielded[NIGHT] ?? 0n, dust: dust.balance, cap: dust.cap });
-          setError(null);
-        }
-      } catch (e) {
-        if (!stop) setError(errorText(e));
-      }
-    };
-    void read();
-    const id = setInterval(read, POLL_MS);
-    return () => {
-      stop = true;
-      clearInterval(id);
-    };
+  const read = useCallback(async () => {
+    try {
+      const [unshielded, dust] = await Promise.all([api.getUnshieldedBalances(), api.getDustBalance()]);
+      setFunds({ night: unshielded[NIGHT] ?? 0n, dust: dust.balance, cap: dust.cap });
+      setError(null);
+    } catch (e) {
+      setError(errorText(e));
+    }
   }, [api]);
+  useEffect(() => {
+    void read();
+  }, [read]);
+  usePoll(read, POLL_MS);
   return { funds, error };
 }
 

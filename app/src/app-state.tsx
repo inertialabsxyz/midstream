@@ -14,6 +14,10 @@ import { loadTokens, saveTokens, formatUnits, parseUnits, type TokenInfo } from 
 import { loadLabels, saveLabel, type Labels } from './midnight/vault-labels';
 import { toViews, type VaultView } from './midnight/vault-view';
 import { errorText } from './midnight/wallet';
+import { usePoll } from './components/poll';
+
+/** The vault list is read again from the chain at this interval, while the tab is visible. */
+const VAULT_POLL_MS = 30_000;
 
 type VaultsState = { list: VaultView[] | null; loading: boolean; error: string | null; at: number | null };
 
@@ -39,7 +43,8 @@ type Ctx = {
   /** The providers, after a check that the contract exists and the private state is ready. */
   contractProviders: () => Promise<{ providers: AnyProviders; address: string }>;
   vaults: VaultsState;
-  refreshVaults: () => Promise<void>;
+  /** Reads the vaults from the chain. `quiet`: do not show the loading state (a read by the timer). */
+  refreshVaults: (opts?: { quiet?: boolean }) => Promise<void>;
   /** The user's own names for vaults (this browser only), by vault id. */
   labels: Labels;
   /** Sets a label, or removes it with an empty text. Throws for a label that is not valid. */
@@ -141,14 +146,14 @@ export function AppStateProvider({
 
   // A scan reads the whole contract. Only the newest call updates the state.
   const scanId = useRef(0);
-  const refreshVaults = useCallback(async () => {
+  const refreshVaults = useCallback(async ({ quiet = false }: { quiet?: boolean } = {}) => {
     if (!contractAddress) return;
     const id = ++scanId.current;
     if (acceptedTokens.length === 0) {
       setVaults({ list: null, loading: false, error: 'Choose the tokens that you accept as a payee in Settings. Then the app can find your vaults.', at: null });
       return;
     }
-    setVaults((v) => ({ ...v, loading: true, error: null }));
+    if (!quiet) setVaults((v) => ({ ...v, loading: true, error: null }));
     try {
       const p = await providers();
       // One scan for each key. A vault that two keys find (one in each role) shows one time, as "both".
@@ -164,6 +169,8 @@ export function AppStateProvider({
   useEffect(() => {
     void refreshVaults();
   }, [refreshVaults]);
+  // New vaults, and claims or stops by the other party, show without a click.
+  usePoll(() => refreshVaults({ quiet: true }), VAULT_POLL_MS, !!contractAddress);
 
   const value = useMemo<Ctx>(
     () => ({

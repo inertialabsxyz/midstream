@@ -71,6 +71,11 @@ An operator can also give default token names with `VITE_TOKEN_LIST`.
   list `VITE_TOKEN_LIST`. A token without a name shows as "Token 4f9a1c", in
   the smallest unit. The decimals change only the display and the input: the
   amounts on chain are whole numbers in the smallest unit.
+- **Updates.** While the tab is visible, the app reads NIGHT and DUST every
+  10 s, the shielded balances every 15 s (when a page or the wallet panel
+  shows them), and the vaults every 30 s. A hidden tab does not read. When
+  the tab becomes visible again, the app reads at once. A read by the timer
+  does not show a spinner. **Refresh** and **Reload** still read at once.
 - **Vault names.** The name from New vault is in the sealed note (format
   `0x03`), so it is encrypted and only the payer and the payee can read it.
   It has a maximum of 63 bytes (UTF-8), and no control characters. The app
