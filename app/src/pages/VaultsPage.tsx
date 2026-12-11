@@ -12,6 +12,7 @@ import { txSteps, useTask } from '../components/task';
 import { Badge, Button, Card, Field, Input, Modal, Notice, PageTitle, Row } from '../components/ui';
 import { VAULT_NAME_MAX } from '../../../contracts/private-vaults-delivery.js';
 import { cancel, claim, missingZswapKey } from '../midnight/private-vault-api';
+import { groupVaults } from '../midnight/vault-group';
 import {
   cancelSplit,
   dueNow,
@@ -98,14 +99,52 @@ export function VaultsPage({ onNew, onReceive }: { onNew: () => void; onReceive:
             ))}
           </div>
           <div className="grid gap-4 md:grid-cols-2">
-            {shown.map((v) => (
-              <VaultCard key={v.id} v={v} now={now} />
-            ))}
+            {groupVaults(shown).map((item) =>
+              item.kind === 'vault' ? (
+                <VaultCard key={item.v.id} v={item.v} now={now} />
+              ) : (
+                <GroupBox key={item.key} name={item.name} vaults={item.vaults} now={now} />
+              ),
+            )}
           </div>
           {shown.length === 0 && <p className="text-stone-500">No vaults in this list.</p>}
         </>
       )}
     </>
+  );
+}
+
+/** The payer's vaults that one form made for several payees (same name, token, start and end). */
+function GroupBox({ name, vaults, now }: { name: string; vaults: VaultView[]; now: bigint }) {
+  const { fmtWithSymbol } = useTokens();
+  const [open, setOpen] = useState(true);
+  const first = vaults[0]!;
+  const total = vaults.reduce((a, v) => a + v.total, 0n);
+  const taken = vaults.reduce((a, v) => a + v.claimed, 0n);
+  const active = vaults.filter((v) => v.open).length;
+  return (
+    <section className="rounded-2xl border border-stone-200 bg-stone-50/60 p-4 md:col-span-2" aria-label={`Group ${name}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm text-stone-500">You pay · group of {vaults.length} payees</p>
+          <p className="break-words text-lg font-semibold">{name}</p>
+          <p className="text-sm text-stone-600">
+            {fmtWithSymbol(first.colorHex, total)} in total · taken {fmtWithSymbol(first.colorHex, taken)} · {active} of {vaults.length}{' '}
+            open · {first.end - first.start < 2n * 86_400n ? `${dateTime(first.start)} → ${dateTime(first.end)}` : `${date(first.start)} → ${date(first.end)}`}
+          </p>
+        </div>
+        <button className="text-sm text-teal-800 hover:underline" aria-expanded={open} onClick={() => setOpen((x) => !x)}>
+          {open ? 'Hide the vaults' : 'Show the vaults'}
+        </button>
+      </div>
+      {open && (
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          {vaults.map((v) => (
+            <VaultCard key={v.id} v={v} now={now} />
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 

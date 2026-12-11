@@ -8,8 +8,8 @@ for all three contracts is in `ui/`.
 
 | Page | Use |
 |---|---|
-| **Vaults** | See all the vaults of the user: as payee, as payer, or both. Each vault shows the amount, the token, the period, the status and an estimate of the amount that is due now. The payee can take what is due. The payer and the payee can stop the vault. **Activity** on each card shows the create, the claims and the stop, with amounts and dates. A vault shows its name, and **Rename** gives it a name that only the user sees. |
-| **New vault** | The payer locks a shielded token for a payee, with an optional name (for example "Rent, March") that the payee also sees. The token list shows the shielded tokens in the wallet. The period has presets (1 hour to 1 year), a custom length (a number of minutes, hours, days, weeks or months) or an end date. |
+| **Vaults** | See all the vaults of the user: as payee, as payer, or both. Each vault shows the amount, the token, the period, the status and an estimate of the amount that is due now. The payee can take what is due. The payer and the payee can stop the vault. **Activity** on each card shows the create, the claims and the stop, with amounts and dates. A vault shows its name, and **Rename** gives it a name that only the user sees. The payer's vaults of one group show together, with the total. |
+| **New vault** | The payer locks a shielded token for a payee, with an optional name (for example "Rent, March") that the payee also sees. **Add another payee** makes a group: one vault for each payee (max 10), with the same token, period and name, and one transaction for each payee. The token list shows the shielded tokens in the wallet. The period has presets (1 hour to 1 year), a custom length (a number of minutes, hours, days, weeks or months) or an end date. |
 | **Get paid** | The payee shares a link (`<app URL>#pay/<address>`): a Share button (the system share sheet, where the browser has one), Copy link, and a QR code of the link. The address shows in short form, with the full form on request. This page does not need a contract address. |
 | **Wallet** (header button) | NIGHT and DUST (with hints when fees cannot be paid), the shielded tokens with their names, and the vault activity of all vaults. |
 | **Settings** | The contract address (one for each network), the token names, the recovery key (download and restore), the proof mode, and the connection data. |
@@ -78,6 +78,14 @@ An operator can also give default token names with `VITE_TOKEN_LIST`.
   not show if a vault has a name. The payer writes the name: the payee sees
   it as "Name from the payer", together with the payer's key. A vault of an
   earlier app version has no name.
+- **Several payees.** There is no group on the chain: each payee gets a
+  normal vault, and sees only their own vault. The app makes the vaults one
+  after the other. Before each next vault, it waits (max 2 minutes) until
+  the wallet shows enough of the token: the change of the last transaction
+  must arrive first. If a transaction fails, the vaults that are made stay.
+  The form keeps the payees that are left, and a new try gives them the same
+  start and end. The Vaults page groups the payer's vaults that have the same
+  name, token, start and end.
 - **Labels.** **Rename** on a vault card sets the user's own name for the
   vault. It replaces the vault name on this browser only, and it is not on
   the chain. Labels can be private, so they are in the encrypted private
@@ -115,6 +123,7 @@ An operator can also give default token names with `VITE_TOKEN_LIST`.
 | `src/midnight/vault-view.ts` | The vault list for the pages: roles, status, due now, cancel split |
 | `src/midnight/settings.ts` | The settings in localStorage |
 | `src/midnight/tokens.ts` | Token names, decimal format and input |
+| `src/midnight/vault-group.ts` | Several payees: make the vaults of a group, and group them in the list |
 | `src/midnight/vault-labels.ts` | The user's own names for vaults (encrypted store) |
 | `src/midnight/pay-link.ts` | The payment link: make, read, keep for the tab |
 | `src/components/QrCode.tsx` | QR code as SVG (`qrcode-generator`) |

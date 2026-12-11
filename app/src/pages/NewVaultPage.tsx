@@ -1,5 +1,7 @@
-// Make a vault: the payer locks a shielded token for a payee.
-import { useEffect, useMemo, useState } from 'react';
+// Make a vault: the payer locks a shielded token for a payee. With several
+// payees, the page makes a group of vaults: one vault and one transaction for
+// each payee, with the same token, period and name (vault-group.ts).
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp, useTokens } from '../app-state';
 import { useShieldedBalances } from '../components/balances';
 import { date, dateTime, duration, Token } from '../components/format';
@@ -7,8 +9,9 @@ import { TokenEditor } from '../components/TokenEditor';
 import { txSteps, useTask } from '../components/task';
 import { Button, Card, Field, Input, Notice, PageTitle, Row, Select, Spinner, TextArea } from '../components/ui';
 import { VAULT_NAME_MAX, checkVaultName, decodePaymentAddress } from '../../../contracts/private-vaults-delivery.js';
-import { createVault } from '../midnight/private-vault-api';
+import { MAX_PAYEES, createVaultGroup } from '../midnight/vault-group';
 import { formatAmount } from '../midnight/common';
+import { errorText } from '../midnight/wallet';
 import { allKeys } from '../midnight/note-key';
 import { forgetPayLink, readPayLink, shortAddress } from '../midnight/pay-link';
 import { bytesToHex } from '../midnight/common';
@@ -64,25 +67,37 @@ function nameError(t: string): string | null {
   }
 }
 
-function usePayeeCheck(text: string): { ok: boolean; error: string | null } {
+type PayeeCheck = { ok: boolean; error: string | null };
+
+/** One payee of the form: a payment address and an amount. */
+type PayeeRow = { key: number; address: string; amountText: string };
+
+/** Checks the payee addresses: valid, long form, not the user's own, and not two times in the list. */
+function usePayeeChecks(rows: PayeeRow[]): PayeeCheck[] {
   const { session, noteKeys } = useApp();
   return useMemo(() => {
-    const t = text.trim();
-    if (!t) return { ok: false, error: null };
-    try {
-      const a = decodePaymentAddress(t);
-      if (a.zswapEncKey === undefined) {
-        return { ok: false, error: 'This is an old, short payment address. Ask the payee for the address on their "Get paid" page.' };
+    const seen = new Set<string>();
+    return rows.map((r): PayeeCheck => {
+      const t = r.address.trim();
+      if (!t) return { ok: false, error: null };
+      try {
+        const a = decodePaymentAddress(t);
+        if (a.zswapEncKey === undefined) {
+          return { ok: false, error: 'This is an old, short payment address. Ask the payee for the address on their "Get paid" page.' };
+        }
+        const mine =
+          bytesToHex(a.coinKey) === session.coinPublicKey.toLowerCase() ||
+          allKeys(noteKeys).some((k) => bytesToHex(k.publicKey) === bytesToHex(a.encKey));
+        if (mine) return { ok: false, error: 'This is your own payment address. Use the address of the person that you pay.' };
+        const id = bytesToHex(a.coinKey) + bytesToHex(a.encKey);
+        if (seen.has(id)) return { ok: false, error: 'This payee is already in the list. Give one amount for each payee.' };
+        seen.add(id);
+        return { ok: true, error: null };
+      } catch {
+        return { ok: false, error: 'This is not a payment address. A payment address starts with "pvault1".' };
       }
-      const mine =
-        bytesToHex(a.coinKey) === session.coinPublicKey.toLowerCase() ||
-        allKeys(noteKeys).some((k) => bytesToHex(k.publicKey) === bytesToHex(a.encKey));
-      if (mine) return { ok: false, error: 'This is your own payment address. Use the address of the person that you pay.' };
-      return { ok: true, error: null };
-    } catch {
-      return { ok: false, error: 'This is not a payment address. A payment address starts with "pvault1".' };
-    }
-  }, [text, session.coinPublicKey, noteKeys]);
+    });
+  }, [rows, session.coinPublicKey, noteKeys]);
 }
 
 /** "about 1,250 USDx a day", or per hour for a period shorter than 2 days. */
@@ -103,11 +118,17 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
   // From a payment link (#pay/<address>), if the user opened one.
   const [fromLink] = useState(() => readPayLink());
   const badLink = !fromLink && window.location.hash.startsWith('#pay/');
-  const [payee, setPayee] = useState(fromLink ?? '');
+  const nextKey = useRef(1);
+  const [rows, setRows] = useState<PayeeRow[]>(() => [{ key: 0, address: fromLink ?? '', amountText: '' }]);
+  const setRow = (key: number, change: Partial<PayeeRow>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...change } : r)));
+  const addRow = () => setRows((rs) => [...rs, { key: nextKey.current++, address: '', amountText: '' }]);
+  const removeRow = (key: number) => setRows((rs) => rs.filter((r) => r.key !== key));
+  const several = rows.length > 1;
   const [name, setName] = useState('');
   const nameProblem = nameError(name);
   const [colorHex, setColorHex] = useState<string | null>(null);
-  const [amountText, setAmountText] = useState('');
+  // After a group failed part way: the start and end of the vaults that are made. The rest use them too.
+  const [groupTimes, setGroupTimes] = useState<{ start: bigint; end: bigint; made: number } | null>(null);
   const [startNow, setStartNow] = useState(true);
   const [startText, setStartText] = useState(() => toLocalInput(nowClock() + DAY));
   const [length, setLength] = useState<Length>({ kind: 'preset', id: '1m' });
@@ -117,7 +138,7 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
   const [reviewed, setReviewed] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const task = useTask();
-  const payeeCheck = usePayeeCheck(payee);
+  const payeeChecks = usePayeeChecks(rows);
 
   useEffect(() => {
     if (!colorHex && tokens && tokens.length > 0) setColorHex(tokens[0]!.colorHex);
@@ -137,38 +158,62 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
   // The numbers of the form, or the first problem. A start of "now" is
   // calculated again when the user clicks.
   const plan = useMemo(() => {
-    const value = token && amountText.trim() ? parse(token.colorHex, amountText) : null;
-    const start = startNow ? nowClock() : fromLocalInput(startText);
-    const end = start === null ? null : periodSeconds !== null ? start + periodSeconds : fromLocalInput(endText);
+    const values = rows.map((r) => (token && r.amountText.trim() ? parse(token.colorHex, r.amountText) : null));
+    const total = values.reduce<bigint>((a, v) => a + (v ?? 0n), 0n);
+    const start = groupTimes ? groupTimes.start : startNow ? nowClock() : fromLocalInput(startText);
+    const end = groupTimes ? groupTimes.end : start === null ? null : periodSeconds !== null ? start + periodSeconds : fromLocalInput(endText);
+    const which = (i: number) => (several ? ` (payee ${i + 1})` : '');
     let problem: string | null = null;
-    if (!payeeCheck.ok) problem = 'Add the payment address of the payee.';
+    const badPayee = payeeChecks.findIndex((c) => !c.ok);
+    const badValue = values.findIndex((v) => v === null || v === 0n);
+    if (badPayee >= 0) problem = `Add the payment address of the payee${which(badPayee)}.`;
     else if (nameProblem) problem = nameProblem;
     else if (!token) problem = 'Choose a token.';
-    else if (value === null || value === 0n) {
+    else if (badValue >= 0) {
       const d = decimals(token.colorHex);
-      problem = d === 0 ? 'Type an amount (a whole number).' : `Type an amount, with not more than ${d} decimal places.`;
-    } else if (value > token.balance) problem = `You have ${fmtWithSymbol(token.colorHex, token.balance)}.`;
+      problem = (d === 0 ? 'Type an amount (a whole number)' : `Type an amount, with not more than ${d} decimal places`) + `${which(badValue)}.`;
+    } else if (total > token.balance) problem = `You have ${fmtWithSymbol(token.colorHex, token.balance)}${several ? `, and the total is ${fmtWithSymbol(token.colorHex, total)}` : ''}.`;
     else if (start === null) problem = 'Choose a start date.';
-    else if (periodSeconds !== null && periodSeconds === 0n) problem = 'Type the length of the release period.';
+    else if (periodSeconds !== null && periodSeconds === 0n && !groupTimes) problem = 'Type the length of the release period.';
     else if (end === null || end <= start) problem = 'The end must be after the start.';
-    return { value, start, end, problem };
-  }, [amountText, startNow, startText, periodSeconds, endText, payeeCheck.ok, nameProblem, token, parse, decimals, fmtWithSymbol]);
+    return { values, total, start, end, problem };
+  }, [rows, several, groupTimes, startNow, startText, periodSeconds, endText, payeeChecks, nameProblem, token, parse, decimals, fmtWithSymbol]);
 
   const create = () =>
     task.run(txSteps, async (progress) => {
-      if (plan.problem || plan.value === null || plan.start === null || plan.end === null || !token) throw new Error(plan.problem ?? 'Check the form');
+      if (plan.problem || plan.start === null || plan.end === null || !token) throw new Error(plan.problem ?? 'Check the form');
       // "Now" is the time of the click: the release starts at once and keeps its length.
-      const start = startNow ? nowClock() : plan.start;
-      const end = startNow ? plan.end + (start - plan.start) : plan.end;
+      // A group that failed part way keeps its times, so that all its vaults have the same period.
+      const start = groupTimes ? groupTimes.start : startNow ? nowClock() : plan.start;
+      const end = groupTimes ? groupTimes.end : startNow ? plan.end + (start - plan.start) : plan.end;
+      const todo = rows.map((r, i) => ({ key: r.key, payeeAddress: r.address, amount: plan.values[i]! }));
       const { providers, address } = await contractProviders();
-      await createVault(
-        session,
-        providers,
-        address,
-        noteKey,
-        { payeeAddress: payee, colorHex: token.colorHex, amount: plan.value, start, end, name },
-        progress,
-      );
+      let made = groupTimes?.made ?? 0;
+      try {
+        await createVaultGroup(
+          session,
+          providers,
+          address,
+          noteKey,
+          { colorHex: token.colorHex, start, end, name: checkVaultName(name), payees: todo },
+          progress,
+          (i) => {
+            made++;
+            setRows((rs) => rs.filter((r) => r.key !== todo[i]!.key));
+            // Key 0 is the first payee: the one from a payment link, if any.
+            if (todo[i]!.key === 0) forgetPayLink();
+          },
+        );
+      } catch (e) {
+        if (made === 0) throw e;
+        setGroupTimes({ start, end, made });
+        void refreshVaults();
+        throw new Error(
+          `${made} of ${(groupTimes?.made ?? 0) + todo.length} vaults are made. The next one failed: ${errorText(e)} ` +
+            'The payees that are left are still in the form. Click "Lock tokens" to try again. They get the same period.',
+        );
+      }
+      setGroupTimes(null);
       forgetPayLink();
       progress('Done. Updating your vaults…');
       await refreshVaults();
@@ -177,35 +222,22 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
 
   return (
     <>
-      <PageTitle title="New vault" subtitle="Lock tokens for a payee. They release steadily from the start to the end." />
+      <PageTitle title="New vault" subtitle="Lock tokens for one payee or more. They release steadily from the start to the end." />
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <Card className="space-y-6">
-          {fromLink && payee.trim() === fromLink && (
+          {fromLink && rows[0]?.key === 0 && rows[0].address.trim() === fromLink && (
             <Notice kind="info">
               From the payment link: <span className="font-mono">{shortAddress(fromLink)}</span>. Check the start and the end of the
               address with the payee before you lock tokens.
             </Notice>
           )}
           {badLink && <Notice kind="warn">The link that you opened has no valid payment address. Ask the payee for a new link.</Notice>}
-          <Field
-            label="Payee's payment address"
-            error={payeeCheck.error}
-            hint={payeeCheck.ok ? '✓ Valid payment address' : 'The payee gets it on their "Get paid" page.'}
-          >
-            <TextArea rows={3} placeholder="pvault1…" value={payee}
-              onChange={(e) => {
-                setPayee(e.target.value);
-                if (!e.target.value.trim()) forgetPayLink();
-              }} spellCheck={false} />
-          </Field>
-
-          <Field
-            label="Name (optional)"
-            error={nameProblem}
-            hint={`The payee sees this name too. It is encrypted, as the other terms of the vault. ${nameBytes(name)}/${VAULT_NAME_MAX}`}
-          >
-            <Input placeholder="For example: Rent, March" value={name} onChange={(e) => setName(e.target.value)} maxLength={VAULT_NAME_MAX} />
-          </Field>
+          {groupTimes && (
+            <Notice kind="warn" title={`${groupTimes.made} vault${groupTimes.made === 1 ? ' is' : 's are'} made`}>
+              The payees below do not have a vault yet. Click "Lock tokens" to try again. Their vaults get the same token, name and
+              period as the vaults that are made.
+            </Notice>
+          )}
 
           <fieldset>
             <legend className="mb-1.5 flex w-full items-center justify-between text-sm font-medium text-stone-800">
@@ -232,7 +264,7 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
                       checked={colorHex === t.colorHex}
                       onChange={() => {
                         setColorHex(t.colorHex);
-                        setAmountText('');
+                        setRows((rs) => rs.map((r) => ({ ...r, amountText: '' })));
                       }}
                     />
                     <Token colorHex={t.colorHex} showName />
@@ -249,76 +281,154 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
             )}
           </fieldset>
 
+          <fieldset className="space-y-4">
+            <legend className="mb-1.5 text-sm font-medium text-stone-800">{several ? `Payees (${rows.length})` : 'Payee'}</legend>
+            {rows.map((r, i) => (
+              <div key={r.key} className={several ? 'space-y-3 rounded-xl border border-stone-200 p-4' : 'space-y-3'}>
+                {several && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-stone-700">Payee {i + 1}</span>
+                    <button
+                      type="button"
+                      className="text-sm text-teal-800 hover:underline disabled:opacity-50"
+                      disabled={task.busy}
+                      onClick={() => removeRow(r.key)}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                )}
+                <Field
+                  label="Payment address"
+                  error={payeeChecks[i]?.error}
+                  hint={payeeChecks[i]?.ok ? '✓ Valid payment address' : 'The payee gets it on their "Get paid" page.'}
+                >
+                  <TextArea
+                    rows={3}
+                    placeholder="pvault1…"
+                    value={r.address}
+                    disabled={!!groupTimes}
+                    onChange={(e) => {
+                      setRow(r.key, { address: e.target.value });
+                      if (r.key === 0 && !e.target.value.trim()) forgetPayLink();
+                    }}
+                    spellCheck={false}
+                  />
+                </Field>
+                <Field
+                  label="Amount"
+                  hint={token ? (info(token.colorHex) ? `In ${info(token.colorHex)!.symbol}.` : 'In the smallest unit of the token.') : undefined}
+                >
+                  <div className="flex gap-2">
+                    <Input
+                      inputMode="decimal"
+                      placeholder="0"
+                      value={r.amountText}
+                      disabled={!!groupTimes}
+                      onChange={(e) => setRow(r.key, { amountText: e.target.value.replace(/[^\d.,]/g, '') })}
+                    />
+                    {!several && (
+                      <Button
+                        variant="secondary"
+                        type="button"
+                        disabled={!token}
+                        onClick={() => token && setRow(r.key, { amountText: formatAmount(token.balance, decimals(token.colorHex)) })}
+                      >
+                        Max
+                      </Button>
+                    )}
+                  </div>
+                </Field>
+              </div>
+            ))}
+            {!groupTimes && rows.length < MAX_PAYEES && (
+              <button type="button" className="text-sm font-medium text-teal-800 hover:underline" disabled={task.busy} onClick={addRow}>
+                + Add another payee
+              </button>
+            )}
+            {several && (
+              <p className="text-sm text-stone-500">
+                The app makes one vault for each payee, with the same token, period and name. You approve one transaction for each
+                payee. Each payee sees only their own vault.
+              </p>
+            )}
+          </fieldset>
+
           <Field
-            label="Amount"
-            hint={token ? (info(token.colorHex) ? `In ${info(token.colorHex)!.symbol}.` : 'In the smallest unit of the token.') : undefined}
+            label={several ? 'Group name (optional)' : 'Name (optional)'}
+            error={nameProblem}
+            hint={`${several ? 'Each payee sees' : 'The payee sees'} this name too. It is encrypted, as the other terms of the vault. ${nameBytes(name)}/${VAULT_NAME_MAX}`}
           >
-            <div className="flex gap-2">
-              <Input
-                inputMode="decimal"
-                placeholder="0"
-                value={amountText}
-                onChange={(e) => setAmountText(e.target.value.replace(/[^\d.,]/g, ''))}
-              />
-              <Button
-                variant="secondary"
-                type="button"
-                disabled={!token}
-                onClick={() => token && setAmountText(formatAmount(token.balance, decimals(token.colorHex)))}
-              >
-                Max
-              </Button>
-            </div>
+            <Input
+              placeholder={several ? 'For example: Team bonus, Q1' : 'For example: Rent, March'}
+              value={name}
+              disabled={!!groupTimes}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={VAULT_NAME_MAX}
+            />
           </Field>
 
-          <fieldset className="space-y-3">
-            <legend className="mb-1.5 text-sm font-medium text-stone-800">Start</legend>
-            <div className="flex gap-2">
-              <Choice active={startNow} onClick={() => setStartNow(true)}>
-                Now
-              </Choice>
-              <Choice active={!startNow} onClick={() => setStartNow(false)}>
-                On a date
-              </Choice>
-            </div>
-            {!startNow && <Input type="datetime-local" value={startText} onChange={(e) => setStartText(e.target.value)} />}
-          </fieldset>
 
-          <fieldset className="space-y-3">
-            <legend className="mb-1.5 text-sm font-medium text-stone-800">Release over</legend>
-            <div className="flex flex-wrap gap-2">
-              {PRESETS.map((p) => (
-                <Choice key={p.id} active={length.kind === 'preset' && length.id === p.id} onClick={() => setLength({ kind: 'preset', id: p.id })}>
-                  {p.label}
-                </Choice>
-              ))}
-              <Choice active={length.kind === 'custom'} onClick={() => setLength({ kind: 'custom' })}>
-                Other
-              </Choice>
-              <Choice active={length.kind === 'date'} onClick={() => setLength({ kind: 'date' })}>
-                Until a date
-              </Choice>
+
+          {groupTimes ? (
+            <div>
+              <p className="mb-1.5 text-sm font-medium text-stone-800">Period</p>
+              <p className="text-sm text-stone-700">
+                {dateTime(groupTimes.start)} → {dateTime(groupTimes.end)} (the same as the vaults that are made)
+              </p>
             </div>
-            {length.kind === 'custom' && (
+          ) : (
+            <>
+            <fieldset className="space-y-3">
+              <legend className="mb-1.5 text-sm font-medium text-stone-800">Start</legend>
               <div className="flex gap-2">
-                <Input
-                  className="w-28"
-                  inputMode="numeric"
-                  aria-label="Length"
-                  value={customCount}
-                  onChange={(e) => setCustomCount(e.target.value.replace(/[^\d]/g, ''))}
-                />
-                <Select aria-label="Unit" value={customUnit} onChange={(e) => setCustomUnit(e.target.value)}>
-                  {UNITS.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.label}
-                    </option>
-                  ))}
-                </Select>
+                <Choice active={startNow} onClick={() => setStartNow(true)}>
+                  Now
+                </Choice>
+                <Choice active={!startNow} onClick={() => setStartNow(false)}>
+                  On a date
+                </Choice>
               </div>
-            )}
-            {length.kind === 'date' && <Input type="datetime-local" value={endText} onChange={(e) => setEndText(e.target.value)} />}
-          </fieldset>
+              {!startNow && <Input type="datetime-local" value={startText} onChange={(e) => setStartText(e.target.value)} />}
+            </fieldset>
+
+            <fieldset className="space-y-3">
+              <legend className="mb-1.5 text-sm font-medium text-stone-800">Release over</legend>
+              <div className="flex flex-wrap gap-2">
+                {PRESETS.map((p) => (
+                  <Choice key={p.id} active={length.kind === 'preset' && length.id === p.id} onClick={() => setLength({ kind: 'preset', id: p.id })}>
+                    {p.label}
+                  </Choice>
+                ))}
+                <Choice active={length.kind === 'custom'} onClick={() => setLength({ kind: 'custom' })}>
+                  Other
+                </Choice>
+                <Choice active={length.kind === 'date'} onClick={() => setLength({ kind: 'date' })}>
+                  Until a date
+                </Choice>
+              </div>
+              {length.kind === 'custom' && (
+                <div className="flex gap-2">
+                  <Input
+                    className="w-28"
+                    inputMode="numeric"
+                    aria-label="Length"
+                    value={customCount}
+                    onChange={(e) => setCustomCount(e.target.value.replace(/[^\d]/g, ''))}
+                  />
+                  <Select aria-label="Unit" value={customUnit} onChange={(e) => setCustomUnit(e.target.value)}>
+                    {UNITS.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.label}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
+              {length.kind === 'date' && <Input type="datetime-local" value={endText} onChange={(e) => setEndText(e.target.value)} />}
+            </fieldset>
+            </>
+          )}
         </Card>
 
         <div className="space-y-4">
@@ -326,9 +436,10 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
             <h2 className="mb-3 font-semibold">Summary</h2>
             <dl className="divide-y divide-stone-100">
               {name.trim() && !nameProblem && <Row label="Name">{checkVaultName(name)}</Row>}
-              <Row label="Amount">{plan.value && token ? fmtWithSymbol(token.colorHex, plan.value) : '—'}</Row>
+              {several && <Row label="Payees">{rows.length}</Row>}
+              <Row label={several ? 'Total' : 'Amount'}>{plan.total > 0n && token ? fmtWithSymbol(token.colorHex, plan.total) : '—'}</Row>
               <Row label="Token">{token ? <Token colorHex={token.colorHex} /> : '—'}</Row>
-              <Row label="Starts">{plan.start ? (startNow ? 'Now' : dateTime(plan.start)) : '—'}</Row>
+              <Row label="Starts">{plan.start ? (startNow && !groupTimes ? 'Now' : dateTime(plan.start)) : '—'}</Row>
               <Row label="Ends">
                 {plan.end && plan.start !== null && plan.end > plan.start
                   ? plan.end - plan.start < 2n * DAY
@@ -339,19 +450,23 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
               {plan.start !== null && plan.end !== null && plan.end > plan.start && (
                 <>
                   <Row label="Length">{duration(plan.end - plan.start)}</Row>
-                  {plan.value && token ? <Row label="Releases">{rateText(token.colorHex, plan.value, plan.start, plan.end)}</Row> : null}
+                  {plan.total > 0n && token ? (
+                    <Row label={several ? 'Releases in total' : 'Releases'}>{rateText(token.colorHex, plan.total, plan.start, plan.end)}</Row>
+                  ) : null}
                 </>
               )}
             </dl>
             <p className="mt-4 text-sm text-stone-600">
-              You or the payee can stop the vault at any time. Then the payee keeps what is released, and you get back the rest.
+              {several
+                ? 'You or a payee can stop a vault at any time. Then that payee keeps what is released, and you get back the rest. The other vaults do not change.'
+                : 'You or the payee can stop the vault at any time. Then the payee keeps what is released, and you get back the rest.'}
             </p>
             <label className="mt-4 flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-0.5 accent-teal-700" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
-              <span>I checked the payment address of the payee.</span>
+              <span>{several ? 'I checked the payment address of each payee.' : 'I checked the payment address of the payee.'}</span>
             </label>
             <Button size="lg" className="mt-4 w-full" busy={task.busy} disabled={!!plan.problem || !reviewed} onClick={() => void create()}>
-              Lock tokens
+              {several ? `Lock tokens (${rows.length} transactions)` : 'Lock tokens'}
             </Button>
             {plan.problem && !task.busy && <p className="mt-2 text-sm text-stone-500">{plan.problem}</p>}
             <div className="mt-4 space-y-2">{task.view}</div>
