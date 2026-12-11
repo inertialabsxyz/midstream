@@ -8,7 +8,7 @@ import { TokenEditor } from '../components/TokenEditor';
 import { useTask } from '../components/task';
 import { Button, Card, Field, Input, Modal, Notice, PageTitle, Row, TextArea } from '../components/ui';
 import { contractStateData } from '../midnight/common';
-import { backupText, parseBackup, saveNoteKey } from '../midnight/note-key';
+import { addNoteKeys, backupText, parseBackup } from '../midnight/note-key';
 import { DEFAULT_PROOF_SERVER_URL, type ProvingMode } from '../midnight/providers';
 import { normalizeContractAddress, parseTokenColors } from '../midnight/settings';
 import { NETWORKS } from '../midnight/wallet';
@@ -162,13 +162,13 @@ function AcceptedTokens() {
 }
 
 function RecoveryKey() {
-  const { session, noteKey, setNoteKey, backedUp, setBackedUp } = useApp();
+  const { session, noteKeys, setNoteKeys, backedUp, setBackedUp, refreshVaults } = useApp();
   const [restoring, setRestoring] = useState(false);
   const [text, setText] = useState('');
   const task = useTask();
 
   const download = () => {
-    const blob = new Blob([backupText(noteKey) + '\n'], { type: 'text/plain' });
+    const blob = new Blob([backupText(noteKeys) + '\n'], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -180,24 +180,35 @@ function RecoveryKey() {
 
   const restore = () =>
     task.run('Restoring…', async () => {
-      const keys = parseBackup(text);
-      await saveNoteKey(session, keys);
-      setNoteKey(keys);
+      const { keys, added } = await addNoteKeys(session, noteKeys, parseBackup(text));
+      setNoteKeys(keys);
+      // The file has these keys: the user has a copy of them.
       setBackedUp(true);
       setRestoring(false);
       setText('');
-      return 'Restored. The app now finds the vaults of this recovery key.';
+      void refreshVaults();
+      return added === 0
+        ? 'This browser already has all the keys of this file.'
+        : `Added ${added} key${added === 1 ? '' : 's'}. The app now also finds the vaults of ${added === 1 ? 'this key' : 'these keys'}.`;
     });
 
   return (
     <Section
       title="Recovery key"
-      description="This key finds your vaults on the chain. It is only in this browser. Keep a copy in a safe place."
+      description="Your passphrase makes the key that finds your vaults. In another browser, connect this wallet and type the same passphrase. A recovery key file is an extra copy."
     >
-      {backedUp ? (
-        <Notice kind="ok">You downloaded the recovery key for this wallet account.</Notice>
+      {noteKeys.extra.length === 0 ? (
+        <Notice kind="ok">Your passphrase makes your only key. You can also download a file, as a copy.</Notice>
+      ) : backedUp ? (
+        <Notice kind="ok">
+          You downloaded the recovery key file. It has your passphrase key and {noteKeys.extra.length} older key
+          {noteKeys.extra.length === 1 ? '' : 's'}.
+        </Notice>
       ) : (
-        <Notice kind="warn">You have not downloaded the recovery key yet.</Notice>
+        <Notice kind="warn">
+          This browser has {noteKeys.extra.length} older key{noteKeys.extra.length === 1 ? '' : 's'} that your passphrase cannot make
+          again. Download the recovery key file.
+        </Notice>
       )}
       <Notice kind="info">
         Anybody with this key can see your vaults (amounts, dates and parties). They cannot take your tokens with it.
@@ -212,8 +223,7 @@ function RecoveryKey() {
       <Modal open={restoring} title="Restore a recovery key" onClose={() => setRestoring(false)}>
         <div className="space-y-4">
           <Notice kind="warn">
-            This replaces the key in this browser. Download the current key first if it finds vaults that you need. Your
-            payment address also changes.
+            The keys in the file are added to this browser. Your passphrase key and your payment address do not change.
           </Notice>
           <Field label="Recovery key file">
             <Input
@@ -226,7 +236,7 @@ function RecoveryKey() {
             />
           </Field>
           <Field label="Or paste the key">
-            <TextArea rows={3} spellCheck={false} placeholder="midstream-note-key-v1:…" value={text} onChange={(e) => setText(e.target.value)} />
+            <TextArea rows={3} spellCheck={false} placeholder="midstream-note-keys-v2:…" value={text} onChange={(e) => setText(e.target.value)} />
           </Field>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setRestoring(false)}>

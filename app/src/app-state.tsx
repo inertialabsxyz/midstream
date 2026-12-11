@@ -3,6 +3,8 @@
 // the tokens.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { EncryptionKeys } from '../../contracts/private-vaults-delivery.js';
+import type { ChainVault } from '../../src/private-vault-scan.js';
+import { allKeys, type NoteKeys } from './midnight/note-key';
 import type { AnyProviders } from './midnight/common';
 import { ZK_PATH } from './midnight/contracts';
 import { findVaults, joinPrivateVaults } from './midnight/private-vault-api';
@@ -21,8 +23,11 @@ type Ctx = {
   /** True after the user downloaded the recovery key of this wallet account. */
   backedUp: boolean;
   setBackedUp: (done: boolean) => void;
+  /** The main note key (from the passphrase): the payment address and new vaults use it. */
   noteKey: EncryptionKeys;
-  setNoteKey: (k: EncryptionKeys) => void;
+  /** The main key and the extra keys. The vault scan uses all of them. */
+  noteKeys: NoteKeys;
+  setNoteKeys: (k: NoteKeys) => void;
   contractAddress: string | null;
   setContractAddress: (a: string | null) => void;
   /** The token colors (hex) that the user accepts as a payee (Settings). */
@@ -40,12 +45,12 @@ const AppContext = createContext<Ctx | null>(null);
 
 export function AppStateProvider({
   session,
-  noteKey: initialKey,
+  noteKeys: initialKeys,
   onSessionChange,
   children,
 }: {
   session: Session;
-  noteKey: EncryptionKeys;
+  noteKeys: NoteKeys;
   onSessionChange: (s: Session) => void;
   children: ReactNode;
 }) {
@@ -65,7 +70,8 @@ export function AppStateProvider({
     },
     [session, onSessionChange],
   );
-  const [noteKey, setNoteKey] = useState(initialKey);
+  const [noteKeys, setNoteKeys] = useState(initialKeys);
+  const noteKey = noteKeys.main;
   const [contractAddress, setAddress] = useState(() => settings.contractAddress.get(session.networkId));
   const [acceptedTokens, setTokens] = useState(() => settings.acceptedTokens.get(session.networkId));
   const [vaults, setVaults] = useState<VaultsState>({ list: null, loading: false, error: null, at: null });
@@ -120,13 +126,15 @@ export function AppStateProvider({
     setVaults((v) => ({ ...v, loading: true, error: null }));
     try {
       const p = await providers();
-      const found = await findVaults(session, p, contractAddress, noteKey, acceptedTokens);
+      // One scan for each key. A vault that two keys find (one in each role) shows one time, as "both".
+      const found: ChainVault[] = [];
+      for (const k of allKeys(noteKeys)) found.push(...(await findVaults(session, p, contractAddress, k, acceptedTokens)));
       if (id === scanId.current) setVaults({ list: toViews(session, found), loading: false, error: null, at: Date.now() });
     } catch (e) {
       console.error(e);
       if (id === scanId.current) setVaults((v) => ({ ...v, loading: false, error: errorText(e) }));
     }
-  }, [contractAddress, providers, session, noteKey, acceptedTokens]);
+  }, [contractAddress, providers, session, noteKeys, acceptedTokens]);
 
   useEffect(() => {
     void refreshVaults();
@@ -139,7 +147,8 @@ export function AppStateProvider({
       backedUp,
       setBackedUp,
       noteKey,
-      setNoteKey,
+      noteKeys,
+      setNoteKeys,
       contractAddress,
       setContractAddress,
       acceptedTokens,
@@ -155,6 +164,7 @@ export function AppStateProvider({
       backedUp,
       setBackedUp,
       noteKey,
+      noteKeys,
       contractAddress,
       setContractAddress,
       acceptedTokens,

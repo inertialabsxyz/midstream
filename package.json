@@ -18,7 +18,7 @@
     "test": "NODE_OPTIONS='--experimental-vm-modules' vitest run --no-file-parallelism --exclude '**/*.sim.test.ts'",
     "test:sim": "vitest run .sim.test.ts",
     "test:local": "MIDNIGHT_NETWORK=local yarn test",
-    "test:private:sim": "vitest run src/test/private-vaults.sim.test.ts src/test/private-vaults-delivery.sim.test.ts",
+    "test:private:sim": "vitest run src/test/private-vaults.sim.test.ts src/test/private-vaults-delivery.sim.test.ts src/test/note-key-passphrase.sim.test.ts",
     "test:private:local": "MIDNIGHT_NETWORK=local NODE_OPTIONS='--experimental-vm-modules' vitest run src/test/private-vaults.test.ts",
     "test:privacy:local": "MIDNIGHT_NETWORK=local NODE_OPTIONS='--experimental-vm-modules' vitest run src/test/private-vault.privacy.test.ts",
     "test:token:local": "MIDNIGHT_NETWORK=local NODE_OPTIONS='--experimental-vm-modules' vitest run src/test/demo-token.test.ts",

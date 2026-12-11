@@ -1,8 +1,9 @@
 // midstream: private payments that release over time.
 //
 // 1. Connect a Midnight wallet (DApp Connector API 4.x).
-// 2. Make or type the passphrase of the encrypted store in this browser. The
-//    store keeps the note key, which finds the vaults of the user on chain.
+// 2. Make or type the passphrase. It opens the encrypted store in this
+//    browser, and it makes the note key, which finds the vaults of the user on
+//    chain. The same wallet and passphrase give the same key in any browser.
 // 3. The pages: Vaults, New vault, Get paid, Settings.
 import { useEffect, useState } from 'react';
 import type { InitialAPI } from '@midnightntwrk/dapp-connector-api';
@@ -10,12 +11,11 @@ import { AppStateProvider, useApp } from './app-state';
 import { Button, Card, Field, Input, Notice, Select } from './components/ui';
 import { useTask } from './components/task';
 import { shortKey } from './components/format';
-import { loadNoteKey, newNoteKey, saveNoteKey } from './midnight/note-key';
+import { loadNoteKeys, type NoteKeys } from './midnight/note-key';
 import { checkPassphrase, unlockPrivateState } from './midnight/private-state';
 import { DEFAULT_PROOF_SERVER_URL, type Session, readSession } from './midnight/providers';
 import { settings } from './midnight/settings';
 import { NETWORKS, connectWallet, defaultNetworkId, findWallets } from './midnight/wallet';
-import type { EncryptionKeys } from '../../contracts/private-vaults-delivery.js';
 import { VaultsPage } from './pages/VaultsPage';
 import { NewVaultPage } from './pages/NewVaultPage';
 import { ReceivePage } from './pages/ReceivePage';
@@ -24,7 +24,7 @@ import { WalletButton } from './components/WalletPanel';
 
 export function App() {
   const [connected, setConnected] = useState<Session | null>(null);
-  const [unlocked, setUnlocked] = useState<{ session: Session; noteKey: EncryptionKeys } | null>(null);
+  const [unlocked, setUnlocked] = useState<{ session: Session; noteKeys: NoteKeys } | null>(null);
   const signOut = () => {
     setUnlocked(null);
     setConnected(null);
@@ -34,7 +34,7 @@ export function App() {
     return (
       <AppStateProvider
         session={unlocked.session}
-        noteKey={unlocked.noteKey}
+        noteKeys={unlocked.noteKeys}
         onSessionChange={(session) => setUnlocked((u) => (u ? { ...u, session } : u))}
       >
         <Shell onSignOut={signOut} />
@@ -48,7 +48,7 @@ export function App() {
         {!connected ? (
           <Welcome onConnected={setConnected} />
         ) : (
-          <Unlock connected={connected} onUnlocked={(session, noteKey) => setUnlocked({ session, noteKey })} onBack={signOut} />
+          <Unlock connected={connected} onUnlocked={(session, noteKeys) => setUnlocked({ session, noteKeys })} onBack={signOut} />
         )}
       </div>
     </div>
@@ -156,7 +156,7 @@ function Unlock({
   onBack,
 }: {
   connected: Session;
-  onUnlocked: (s: Session, k: EncryptionKeys) => void;
+  onUnlocked: (s: Session, k: NoteKeys) => void;
   onBack: () => void;
 }) {
   const isNew = !settings.hasStore.get(connected.coinPublicKey);
@@ -172,13 +172,7 @@ function Unlock({
       await unlockPrivateState(connected.coinPublicKey, passphrase);
       settings.hasStore.set(connected.coinPublicKey);
       const session = { ...connected, passphrase };
-      let key = await loadNoteKey(session);
-      if (key === null) {
-        key = newNoteKey();
-        await saveNoteKey(session, key);
-        settings.backedUp.set(connected.coinPublicKey, false);
-      }
-      onUnlocked(session, key);
+      onUnlocked(session, await loadNoteKeys(session));
     });
   return (
     <Card className="space-y-5">
@@ -186,8 +180,8 @@ function Unlock({
         <h2 className="text-lg font-semibold">{isNew ? 'Protect this browser' : 'Welcome back'}</h2>
         <p className="mt-1 text-sm text-stone-600">
           {isNew
-            ? 'This browser keeps your private vault key in an encrypted store. Make a passphrase for it: 16 or more characters, with letters, digits and symbols.'
-            : 'Type the passphrase of this browser to open your vaults.'}
+            ? 'Your passphrase makes the key that finds your private vaults, and it protects the data in this browser. Use 16 or more characters, with letters, digits and symbols. Used midstream before with this wallet? Type the same passphrase: it finds your vaults again.'
+            : 'Type your passphrase to open your vaults.'}
         </p>
       </div>
       <form
@@ -213,7 +207,8 @@ function Unlock({
         )}
         {isNew && (
           <Notice kind="warn">
-            Nobody can recover this passphrase. Keep it in a password manager. Next, you will download a recovery key.
+            Nobody can recover this passphrase. Keep it in a password manager. With this wallet and this passphrase, you can open
+            your vaults in any browser.
           </Notice>
         )}
         <Button type="submit" size="lg" className="w-full" busy={task.busy} disabled={passphrase.length === 0}>
@@ -310,14 +305,15 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
   );
 }
 
+// Only for a key that the passphrase cannot make again (an older or a restored key).
 function RecoveryReminder({ onOpen }: { onOpen: () => void }) {
-  const { backedUp } = useApp();
-  if (backedUp) return null;
+  const { backedUp, noteKeys } = useApp();
+  if (backedUp || noteKeys.extra.length === 0) return null;
   return (
     <Notice kind="warn" title="Download your recovery key">
       <p>
-        Your vaults are found with a key that is only in this browser. If you lose the browser data, you cannot find your vaults
-        again, and their tokens stay locked.
+        Some of your vaults are found with an older key that is only in this browser. Your passphrase cannot make this key again.
+        If you lose the browser data, you cannot find these vaults again.
       </p>
       <Button size="sm" className="mt-2" onClick={onOpen}>
         Get the recovery key

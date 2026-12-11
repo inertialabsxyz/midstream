@@ -343,6 +343,17 @@ DApp Connector API 4.1.0.
   transaction. Keep `bn.js` 5 as a root dependency, so that one copy is at
   the root. To see the cause, print the error with `util.inspect`: the reason
   is two levels down in `cause`.
+- **A key from `signData` does not work.** The wallet signs
+  `midnight_signed_message:<size>:` followed by the data, with the
+  unshielded key. The ledger's Schnorr signing uses random data: two
+  signatures of the same message are different, and both verify (tested
+  with `compact-runtime` `signData` and with 1AM, 2026-12-11). Also, 1AM
+  refuses a second request that is identical to an earlier one ("Duplicate
+  request — a similar request is already pending"), also after a page
+  reload. Thus a DApp cannot derive a stable secret from a wallet
+  signature. To verify a signature, use the ledger's `verifySignature`, not
+  a plain BIP-340 library: noble's `schnorr.verify` refused the ledger's
+  signatures.
 
 ---
 

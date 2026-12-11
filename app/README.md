@@ -37,9 +37,11 @@ Then:
 
 1. Connect the wallet (Lace or 1AM). The wallet and the app must use the same
    network.
-2. Make a passphrase. The browser keeps the note key of the user in an
-   encrypted store (IndexedDB). This store is separate from the store of `ui/`.
-3. Download the recovery key (Settings).
+2. Make a passphrase. It makes the note key of the user, and it protects the
+   encrypted store (IndexedDB) of this browser. This store is separate from
+   the store of `ui/`. In another browser, the same wallet and passphrase give
+   the same key.
+3. Optional: download the recovery key file (Settings).
 4. In Settings, type the address of the private vault contract. To deploy one,
    use the developer UI (`make ui-dev`, tab "Private vault").
 5. In Settings, add the tokens that you accept as a payee (their token
@@ -69,11 +71,22 @@ An operator can also give default token names with `VITE_TOKEN_LIST`.
   calls from the indexer with the block times, and calculates the amounts
   from the notes. A stop shows the amount to the payee and the refund to the
   payer: the scan calculates them from the time argument of the cancel.
-- **The recovery key** finds the vaults. Without it (and without the browser
-  data), the user cannot find the vaults again, and the tokens stay locked.
-  It does not give access to the tokens.
-- **The payment address** depends on the wallet account and the recovery key.
-  It does not depend on the contract.
+- **The note key** finds the vaults. It comes from the passphrase and the
+  wallet's coin public key (Argon2id, 64 MiB, 3 passes:
+  `contracts/note-key-passphrase.ts`). The same wallet and passphrase give
+  the same key in any browser. Risk: the coin public key is not secret, so
+  anyone can guess passphrases offline. A correct guess shows the vaults of
+  the user and lets the attacker stop them, but it does not give the tokens.
+  Thus the app requires a strong passphrase.
+- **Older keys.** A browser of an earlier version has a random key. The app
+  keeps it as an extra key and scans with all keys. The passphrase cannot
+  make this key again, so the app asks the user to download the file. A
+  restored file adds its keys. It does not replace the passphrase key.
+- **Not from a wallet signature.** A Midnight wallet signs with random data,
+  so a signature cannot make the same key two times
+  (`docs/MIDNIGHT-LESSONS.md` §6a).
+- **The payment address** depends on the wallet account and the passphrase
+  key. It does not depend on the contract.
 
 ## Code
 
