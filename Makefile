@@ -17,6 +17,8 @@
 # Customer app (app/), private vaults only:
 #   make app-dev    dev server on http://localhost:5174
 #   make app-build  static site in app/dist
+#   make app-deploy       build here, deploy to a Vercel Preview deployment
+#   make app-deploy-prod  build here, deploy to Vercel Production
 
 CONTRACT    := vaults
 SRC         := contracts/$(CONTRACT).compact
@@ -40,7 +42,8 @@ PRIV_KEYS   := $(PRIV_OUT)/keys/claim.prover
 .PHONY: help install compile compile-fast env-up env-down wait-dust fund-wallets fund-lace \
         compile-token compile-token-fast test-token-local \
         compile-private compile-private-fast test-private-sim test-private-local test-privacy-local test-sim test test-local clean \
-        proof-up proof-down ui-dev ui-build ui-typecheck app-dev app-build app-typecheck
+        proof-up proof-down ui-dev ui-build ui-typecheck app-dev app-build app-typecheck \
+        app-deploy app-deploy-prod vercel-linked
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -142,6 +145,30 @@ app-build: $(PRIV_KEYS) ## Build the customer app as a static site in app/dist
 
 app-typecheck: $(PRIV_JS) ## Typecheck the customer app
 	yarn --cwd app typecheck
+
+# Vercel deploy of the customer app.
+# Vercel cannot compile Compact, so we build here and send the output
+# (vercel deploy --prebuilt). The site serves the proving keys of the private
+# vault: they must come from the same compile as the deployed contract.
+# The VITE_* values (VITE_NETWORK_ID, VITE_CONTRACT_ADDRESS, ...) come from the
+# Vercel project environment (vercel pull). They are public in the bundle.
+# Size: the site is about 340 MB. The Vercel CLI limit is 100 MB on Hobby and
+# 1 GB on Pro, so the project must be on Pro.
+# First time: vercel link (from the repository root).
+
+vercel-linked:
+	@test -f .vercel/project.json || (echo "No Vercel project. Run: vercel link" && exit 1)
+
+app-deploy: vercel-linked $(PRIV_KEYS) ## Build here and deploy the app to a Vercel Preview deployment
+	vercel pull --yes --environment=preview
+	vercel build
+	vercel deploy --prebuilt --archive=tgz
+
+app-deploy-prod: vercel-linked $(PRIV_KEYS) ## Build here and deploy the app to Vercel Production
+	@git diff --quiet HEAD || (echo "Commit your changes first: the deployed site must match a commit." && exit 1)
+	vercel pull --yes --environment=production
+	vercel build --prod
+	vercel deploy --prebuilt --prod --archive=tgz
 
 # Tests.
 

@@ -1,0 +1,47 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "git": {
+    "deploymentEnabled": false
+  },
+  "installCommand": "yarn install --frozen-lockfile",
+  "buildCommand": "[ -f contracts/managed/private-vaults/keys/claim.prover ] || { echo 'No proving keys. Use make app-deploy, not a Git build.' >&2; exit 1; }; yarn --cwd app build",
+  "outputDirectory": "app/dist",
+  "headers": [
+    {
+      "source": "/private-vaults/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    }
+  ]
+}

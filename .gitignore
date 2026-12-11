@@ -13,3 +13,4 @@ deployment.json
 /app/dist
 /app/node_modules
 /app/.env.local
+/.vercel
