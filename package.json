@@ -31,6 +31,7 @@
     "wait:dust": "vite-node scripts/wait-for-dust.ts",
     "fund:wallets": "vite-node scripts/fund-wallets.ts",
     "fund:address": "vite-node scripts/fund-address.ts",
+    "deploy:contract": "vite-node scripts/deploy-private-vaults.ts",
     "validate": "yarn env:up && yarn wait:dust && yarn test:local; status=$?; yarn env:down; exit $status"
   },
   "dependencies": {

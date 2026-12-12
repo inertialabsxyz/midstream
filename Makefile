@@ -43,11 +43,11 @@ PRIV_KEYS   := $(PRIV_OUT)/keys/claim.prover
         compile-token compile-token-fast test-token-local \
         compile-private compile-private-fast test-private-sim test-private-local test-privacy-local test-sim test test-local clean \
         proof-up proof-down ui-dev ui-build ui-typecheck app-dev app-build app-typecheck \
-        app-deploy app-deploy-prod vercel-linked
+        app-deploy app-deploy-prod vercel-linked deploy-contract deploy-contract-preview deploy-contract-preprod deploy-contract-mainnet
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
-	  awk 'BEGIN {FS = ":.*## "} {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
+	  awk 'BEGIN {FS = ":.*## "} {printf "  \033[36m%-24s\033[0m %s\n", $$1, $$2}'
 
 install: node_modules ## Install the dependencies
 
@@ -123,6 +123,30 @@ proof-up: ## Start only the proof server in Docker (port 6300), for the UI
 
 proof-down: ## Stop the proof server
 	yarn proof:down
+
+# Contract deploy to a public network.
+# NETWORK=preview (default), preprod, mainnet or local. Reads .env.$(NETWORK) (see
+# .env.$(NETWORK).example) and needs the local proof server (make proof-up).
+# Writes deployments/$(NETWORK).json. Uses the full compile, so the keys match
+# what make app-deploy sends to Vercel.
+NETWORK ?= preview
+
+deploy-contract: $(PRIV_KEYS) ## Deploy the private vault: make deploy-contract NETWORK=preview|preprod|mainnet|local
+	MIDNIGHT_NETWORK=$(NETWORK) DEPLOY_CONFIRM_MAINNET=$(DEPLOY_CONFIRM_MAINNET) yarn deploy:contract
+
+# Preview matches make app-deploy, and Preprod matches make app-deploy-prod.
+deploy-contract-preview: ## Deploy the private vault to Midnight Preview (for make app-deploy)
+	$(MAKE) deploy-contract NETWORK=preview
+
+deploy-contract-preprod: ## Deploy the private vault to Midnight Preprod (for make app-deploy-prod)
+	$(MAKE) deploy-contract NETWORK=preprod
+
+# Mainnet uses real NIGHT and DUST, and a deploy cannot be undone. The script
+# refuses to run without CONFIRM=yes, or with changes that are not committed.
+# Before Mainnet, docs/AUDIT.md section 6 says: fix LP-07 to LP-16, do a full
+# devnet run, get a second review, and decide about the maintenance key.
+deploy-contract-mainnet: ## Deploy the private vault to Midnight Mainnet: make deploy-contract-mainnet CONFIRM=yes
+	$(MAKE) deploy-contract NETWORK=mainnet DEPLOY_CONFIRM_MAINNET=$(CONFIRM)
 
 # Browser UI (ui/). The UI serves the proving keys, so it needs the full compile.
 

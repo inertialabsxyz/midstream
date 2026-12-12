@@ -383,6 +383,25 @@ DApp Connector API 4.1.0.
 - Full devnet run time for midstream: about 28 minutes of tests, plus network
   start, DUST wait and funding (about 40 minutes in total).
 
+## 7a. Public networks (Preview, Preprod) and Vercel
+
+- **The Midnight Preprod endpoints are retired.** `indexer.preprod` and
+  `rpc.preprod.midnight.network` stopped on 9 October 2026 (the indexer sends
+  HTTP 410). Blockfrost serves Preprod and Mainnet, and each request needs a
+  project token for that network (`?project_id=`). Preview endpoints are
+  still from Midnight, with no token.
+- **Never put the Blockfrost token in a `VITE_*` value.** Vite writes it into
+  the public bundle. The browser app uses the indexer of the wallet.
+- **Preview can reset.** It started a new chain on 7 November 2026, and all
+  contracts were deleted. Use Preprod for a demo that must stay.
+- **Vercel cannot compile Compact.** Build on your machine and deploy with
+  `vercel deploy --prebuilt`. The site must serve the keys of the same compile
+  as the deployed contract, or all proofs fail.
+- **Vercel size limit.** The CLI upload limit is 100 MB on Hobby and 1 GB on
+  Pro. The midstream app is about 340 MB (proving keys 301 MB).
+- **Key file names have no hash.** Set `must-revalidate` on the key path, so
+  that a browser does not keep old keys after a new deploy.
+
 ---
 
 ## 8. Testing
