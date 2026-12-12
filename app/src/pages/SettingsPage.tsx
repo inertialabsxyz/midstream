@@ -1,4 +1,4 @@
-// Settings: the contract address, the accepted tokens, the recovery key, the
+// Settings: the contract address (local devnet only), the accepted tokens, the recovery key, the
 // proofs, the network.
 import { useState } from 'react';
 import { useApp, useTokens } from '../app-state';
@@ -10,7 +10,7 @@ import { Button, Card, Field, Input, Modal, Notice, PageTitle, Row, TextArea } f
 import { contractStateData } from '../midnight/common';
 import { addNoteKeys, backupText, parseBackup } from '../midnight/note-key';
 import { DEFAULT_PROOF_SERVER_URL, type ProvingMode } from '../midnight/providers';
-import { normalizeContractAddress, parseTokenColors } from '../midnight/settings';
+import { contractEditable, normalizeContractAddress, parseTokenColors } from '../midnight/settings';
 import { NETWORKS } from '../midnight/wallet';
 import { useTheme, type ThemeChoice } from '../theme';
 
@@ -67,7 +67,13 @@ const Section = ({ title, description, children }: { title: string; description?
   </Card>
 );
 
+/** Shown only on the local devnet (contractEditable): a public network uses the contract of the build. */
 function ContractSettings() {
+  const { session } = useApp();
+  return contractEditable(session.networkId) ? <ContractForm /> : null;
+}
+
+function ContractForm() {
   const { session, contractAddress, setContractAddress, providers } = useApp();
   const [text, setText] = useState(contractAddress ?? '');
   const task = useTask();

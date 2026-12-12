@@ -15,7 +15,7 @@ import { loadNoteKeys, type NoteKeys } from './midnight/note-key';
 import { readPayLink, shortAddress } from './midnight/pay-link';
 import { checkPassphrase, unlockPrivateState } from './midnight/private-state';
 import { DEFAULT_PROOF_SERVER_URL, type Session, readSession } from './midnight/providers';
-import { settings } from './midnight/settings';
+import { contractEditable, settings } from './midnight/settings';
 import { NETWORKS, connectWallet, defaultNetworkId, findWallets } from './midnight/wallet';
 import { VaultsPage } from './pages/VaultsPage';
 import { NewVaultPage } from './pages/NewVaultPage';
@@ -269,7 +269,7 @@ function usePage(): [Page, (p: Page) => void] {
 
 function Shell({ onSignOut }: { onSignOut: () => void }) {
   const [page, go] = usePage();
-  const { contractAddress } = useApp();
+  const { contractAddress, session } = useApp();
   return (
     <div className="min-h-screen">
       <header className="app-header border-b border-moss-200">
@@ -304,7 +304,13 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
       <main className="mx-auto max-w-5xl space-y-6 px-4 py-8">
         <RecoveryReminder onOpen={() => go('settings')} />
         {/* The payment address does not depend on the contract: Get paid and Settings work without it. */}
-        {!contractAddress && (page === 'vaults' || page === 'new') ? (
+        {!contractAddress && (page === 'vaults' || page === 'new') && !contractEditable(session.networkId) ? (
+          // A public network: the contract comes from the build (VITE_CONTRACT_ADDRESS), and this build has none.
+          <Notice kind="warn" title="Not available on this network">
+            <p>This site has no vault contract for {NETWORKS.find((n) => n.id === session.networkId)?.label ?? session.networkId}.</p>
+            <p>Connect your wallet on a different network, or ask your provider.</p>
+          </Notice>
+        ) : !contractAddress && (page === 'vaults' || page === 'new') ? (
           <Notice kind="warn" title="Almost ready" action={<NoticeAction onClick={() => go('settings')}>Open Settings</NoticeAction>}>
             <p>Add the address of the vault contract in Settings. Your provider gives you this address.</p>
             {page === 'new' && readPayLink() && (

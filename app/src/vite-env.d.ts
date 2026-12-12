@@ -6,7 +6,7 @@ interface ImportMetaEnv {
   /** Optional: an indexer to use in place of the indexer of the wallet. */
   readonly VITE_INDEXER_URI?: string;
   readonly VITE_INDEXER_WS_URI?: string;
-  /** Optional: the private vault contract on VITE_NETWORK_ID. The user can change it in Settings. */
+  /** The private vault contract on VITE_NETWORK_ID. On a public network the app uses only this; on the devnet the user can change it in Settings. */
   readonly VITE_CONTRACT_ADDRESS?: string;
   /**
    * Optional: the token colors (comma-separated, 64 hex digits each) that a

@@ -5,10 +5,19 @@ import { testToken } from './test-token';
 
 const key = (name: string) => `midstream-app:${name}`;
 
+/**
+ * Only on the local devnet can the user set the vault contract (Settings). On
+ * a public network, the contract comes from the build (VITE_CONTRACT_ADDRESS),
+ * and an address that a user saved before is not used.
+ */
+export const contractEditable = (networkId: string): boolean => networkId === 'undeployed';
+
 export const settings = {
   contractAddress: {
     get: (networkId: string): string | null =>
-      localStorage.getItem(key(`${networkId}:contract`)) ?? defaultContract(networkId),
+      contractEditable(networkId)
+        ? (localStorage.getItem(key(`${networkId}:contract`)) ?? defaultContract(networkId))
+        : defaultContract(networkId),
     set: (networkId: string, address: string | null) => {
       if (address) localStorage.setItem(key(`${networkId}:contract`), address);
       else localStorage.removeItem(key(`${networkId}:contract`));
