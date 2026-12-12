@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp, useTokens } from '../app-state';
 import { useShieldedBalances } from '../components/balances';
 import { date, dateTime, duration, Token } from '../components/format';
+import { TestTokenFaucet } from '../components/TestTokenFaucet';
 import { TokenEditor } from '../components/TokenEditor';
 import { txSteps, useTask } from '../components/task';
 import { Button, Card, Field, Input, Notice, PageTitle, Row, Select, Spinner, TextArea } from '../components/ui';
@@ -260,7 +261,10 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
             </legend>
             {tokensError && <Notice kind="error">{tokensError}</Notice>}
             {tokens && tokens.length === 0 && (
-              <Notice kind="warn">Your wallet has no shielded tokens. A vault holds a shielded token.</Notice>
+              <div className="space-y-3">
+                <Notice kind="warn">Your wallet has no shielded tokens. A vault holds a shielded token.</Notice>
+                <TestTokenFaucet onMinted={() => void reload()} />
+              </div>
             )}
             <div className="space-y-2">
               {tokens?.map((t) => (

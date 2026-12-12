@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useApp, useTokens } from '../app-state';
 import { date, dateTime, duration, relative, shortKey, Token } from '../components/format';
+import { TestTokenFaucet } from '../components/TestTokenFaucet';
 import { VaultActivity } from '../components/VaultActivity';
 import { useRateText } from './NewVaultPage';
 import { txSteps, useTask } from '../components/task';
@@ -175,6 +176,10 @@ function EmptyState({ onNew, onReceive }: { onNew: () => void; onReceive: () => 
           Show my payment address
         </Button>
       </Card>
+      {/* Only on a test network with a test token (VITE_TEST_TOKEN_ADDRESS); else it shows nothing. */}
+      <div className="md:col-span-2">
+        <TestTokenFaucet />
+      </div>
     </div>
   );
 }

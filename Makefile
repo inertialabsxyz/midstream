@@ -43,7 +43,8 @@ PRIV_KEYS   := $(PRIV_OUT)/keys/claim.prover
         compile-token compile-token-fast test-token-local \
         compile-private compile-private-fast test-private-sim test-private-local test-privacy-local test-sim test test-local clean \
         proof-up proof-down ui-dev ui-build ui-typecheck app-dev app-build app-typecheck \
-        app-deploy app-deploy-prod vercel-linked deploy-contract deploy-contract-preview deploy-contract-preprod deploy-contract-mainnet
+        app-deploy app-deploy-prod vercel-linked deploy-contract deploy-contract-preview deploy-contract-preprod deploy-contract-mainnet \
+        deploy-token deploy-token-preview deploy-token-preprod
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -148,6 +149,18 @@ deploy-contract-preprod: ## Deploy the private vault to Midnight Preprod (for ma
 deploy-contract-mainnet: ## Deploy the private vault to Midnight Mainnet: make deploy-contract-mainnet CONFIRM=yes
 	$(MAKE) deploy-contract NETWORK=mainnet DEPLOY_CONFIRM_MAINNET=$(CONFIRM)
 
+# The demo shielded token, for the "Get test tokens" button of the app. Any
+# wallet can mint it, so it is for the test networks only (the script refuses
+# Mainnet). Same setup as deploy-contract. It writes deployments/<network>-token.json.
+deploy-token: $(TOKEN_KEYS) ## Deploy the demo token: make deploy-token NETWORK=preview|preprod|local
+	MIDNIGHT_NETWORK=$(NETWORK) yarn deploy:token
+
+deploy-token-preview: ## Deploy the demo token to Midnight Preview (for make app-deploy)
+	$(MAKE) deploy-token NETWORK=preview
+
+deploy-token-preprod: ## Deploy the demo token to Midnight Preprod (for make app-deploy-prod)
+	$(MAKE) deploy-token NETWORK=preprod
+
 # Browser UI (ui/). The UI serves the proving keys, so it needs the full compile.
 
 ui-dev: $(KEYS) $(TOKEN_KEYS) $(PRIV_KEYS) ## Start the UI dev server (http://localhost:5173)
@@ -159,12 +172,13 @@ ui-build: $(KEYS) $(TOKEN_KEYS) $(PRIV_KEYS) ## Build the UI as a static site in
 ui-typecheck: $(JS) $(TOKEN_JS) $(PRIV_JS) ## Typecheck the UI
 	yarn --cwd ui typecheck
 
-# Customer app (app/): private vaults only. It serves the private vault keys.
+# Customer app (app/): private vaults. It serves the private vault keys, and
+# the demo token keys for the "Get test tokens" button.
 
-app-dev: $(PRIV_KEYS) ## Start the customer app dev server (http://localhost:5174)
+app-dev: $(PRIV_KEYS) $(TOKEN_KEYS) ## Start the customer app dev server (http://localhost:5174)
 	yarn --cwd app dev --port 5174
 
-app-build: $(PRIV_KEYS) ## Build the customer app as a static site in app/dist
+app-build: $(PRIV_KEYS) $(TOKEN_KEYS) ## Build the customer app as a static site in app/dist
 	yarn --cwd app build
 
 app-typecheck: $(PRIV_JS) ## Typecheck the customer app
@@ -173,22 +187,23 @@ app-typecheck: $(PRIV_JS) ## Typecheck the customer app
 # Vercel deploy of the customer app.
 # Vercel cannot compile Compact, so we build here and send the output
 # (vercel deploy --prebuilt). The site serves the proving keys of the private
-# vault: they must come from the same compile as the deployed contract.
+# vault and of the demo token: they must come from the same compile as the
+# deployed contracts.
 # The VITE_* values (VITE_NETWORK_ID, VITE_CONTRACT_ADDRESS, ...) come from the
 # Vercel project environment (vercel pull). They are public in the bundle.
-# Size: the site is about 340 MB. The Vercel CLI limit is 100 MB on Hobby and
+# Size: the site is about 360 MB (the demo token keys are 22 MB). The Vercel CLI limit is 100 MB on Hobby and
 # 1 GB on Pro, so the project must be on Pro.
 # First time: vercel link (from the repository root).
 
 vercel-linked:
 	@test -f .vercel/project.json || (echo "No Vercel project. Run: vercel link" && exit 1)
 
-app-deploy: vercel-linked $(PRIV_KEYS) ## Build here and deploy the app to a Vercel Preview deployment
+app-deploy: vercel-linked $(PRIV_KEYS) $(TOKEN_KEYS) ## Build here and deploy the app to a Vercel Preview deployment
 	vercel pull --yes --environment=preview
 	vercel build
 	vercel deploy --prebuilt --archive=tgz
 
-app-deploy-prod: vercel-linked $(PRIV_KEYS) ## Build here and deploy the app to Vercel Production
+app-deploy-prod: vercel-linked $(PRIV_KEYS) $(TOKEN_KEYS) ## Build here and deploy the app to Vercel Production
 	@git diff --quiet HEAD || (echo "Commit your changes first: the deployed site must match a commit." && exit 1)
 	vercel pull --yes --environment=production
 	vercel build --prod

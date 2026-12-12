@@ -1,6 +1,7 @@
 // The settings of the app, in localStorage. They are not secret: a contract
 // address is public. Each network has its own contract address.
 import type { ProvingMode } from './providers';
+import { testToken } from './test-token';
 
 const key = (name: string) => `midstream-app:${name}`;
 
@@ -66,12 +67,20 @@ function defaultContract(networkId: string): string | null {
 /** A token color is 64 hexadecimal digits (lower case). */
 const isTokenColor = (t: string) => /^[0-9a-f]{64}$/.test(t);
 
-/** An operator can give the accepted tokens at build time (VITE_ACCEPTED_TOKENS, comma-separated). */
+/**
+ * An operator can give the accepted tokens at build time (VITE_ACCEPTED_TOKENS,
+ * comma-separated). The test token of a test network (VITE_TEST_TOKEN_ADDRESS)
+ * is also accepted by default.
+ */
 function defaultTokens(networkId: string): string[] {
   const fromEnv = import.meta.env.VITE_ACCEPTED_TOKENS;
   const envNetwork = import.meta.env.VITE_NETWORK_ID ?? 'undeployed';
-  if (!fromEnv || envNetwork !== networkId) return [];
-  return fromEnv.split(',').map((t) => t.trim().replace(/^0x/, '').toLowerCase()).filter(isTokenColor);
+  const list =
+    fromEnv && envNetwork === networkId
+      ? fromEnv.split(',').map((t) => t.trim().replace(/^0x/, '').toLowerCase()).filter(isTokenColor)
+      : [];
+  const test = testToken(networkId);
+  return test && !list.includes(test.colorHex) ? [...list, test.colorHex] : list;
 }
 
 /**

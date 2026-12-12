@@ -7,6 +7,8 @@
 // for each network. The amounts on chain are always whole numbers in the
 // smallest unit; the decimals change only how the app shows and reads them.
 
+import { testToken, testTokenInfo } from './test-token';
+
 export type TokenInfo = { colorHex: string; name: string; symbol: string; decimals: number };
 
 const key = (networkId: string) => `midstream-app:${networkId}:tokens`;
@@ -29,6 +31,9 @@ export const isColor = (hex: string): boolean => /^[0-9a-f]{64}$/i.test(hex);
 /** The user list over the operator list: the user can rename a token of the operator. */
 export function loadTokens(networkId: string): Map<string, TokenInfo> {
   const out = new Map<string, TokenInfo>();
+  // The test token has a name also when VITE_TOKEN_LIST does not give one.
+  const test = testToken(networkId);
+  if (test) out.set(test.colorHex, testTokenInfo(test.colorHex));
   for (const t of operatorList()) out.set(t.colorHex, t);
   try {
     const saved = JSON.parse(localStorage.getItem(key(networkId)) ?? '[]') as TokenInfo[];

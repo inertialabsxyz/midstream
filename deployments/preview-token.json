@@ -1,0 +1,16 @@
+{
+  "network": "preview",
+  "contract": "demo-token",
+  "contractAddress": "5cba5dd6991fcd0e397485d48dace5921f2aa293d40458b268338e48c4c47d15",
+  "tokenColor": "44637393e7e0d25b26360071a81701ac122c0d139e0eb032fbe975b93a9b3243",
+  "domain": "midstream:demo-token:",
+  "txId": "0038996ca5e9705a9bd380ba2e73b6fdc5bccf59e9add156425362b2b514fd9682",
+  "blockHeight": 509238,
+  "deployedAt": "2026-12-12T11:51:01.775Z",
+  "deployer": "mn_addr_preview13u5fmasfk2e55yjes9k4eas7eete0t2ulz6v4u0mneuqzvuzpkxsl6a5qf",
+  "commit": "672ca3ac378f5e64f998bbb590e5f9ebe7689626",
+  "dirty": true,
+  "verifierKeys": {
+    "mint.verifier": "f4e43e29420b91d71d49e07d3f8c7f2a7b237ce96e9b7a9bd841f922f1d61c5b"
+  }
+}

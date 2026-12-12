@@ -15,4 +15,9 @@ interface ImportMetaEnv {
   readonly VITE_ACCEPTED_TOKENS?: string;
   /** Optional: names of shielded tokens, JSON: [{ "colorHex": "…", "name": "…", "symbol": "…", "decimals": 6 }]. */
   readonly VITE_TOKEN_LIST?: string;
+  /**
+   * Optional, test networks only: the demo token contract on VITE_NETWORK_ID
+   * (make deploy-token-<network>). The app then shows "Get test tokens".
+   */
+  readonly VITE_TEST_TOKEN_ADDRESS?: string;
 }

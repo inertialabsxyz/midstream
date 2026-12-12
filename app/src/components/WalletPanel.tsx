@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useApp, useTokens } from '../app-state';
 import { useShieldedBalances } from './balances';
 import { Token } from './format';
+import { TestTokenFaucet } from './TestTokenFaucet';
 import { TokenEditor } from './TokenEditor';
 import { AllActivity } from './VaultActivity';
 import { Button, CopyButton, Mono, Notice, Spinner } from './ui';
@@ -106,6 +107,9 @@ function WalletPanel({ funds, fundsError, onClose }: { funds: ReturnType<typeof 
                 </li>
               ))}
             </ul>
+            <div className="mt-3">
+              <TestTokenFaucet onMinted={() => void balances.reload()} />
+            </div>
           </section>
 
           <section>

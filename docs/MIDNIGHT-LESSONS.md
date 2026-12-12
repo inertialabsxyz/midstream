@@ -401,6 +401,18 @@ DApp Connector API 4.1.0.
   Pro. The midstream app is about 340 MB (proving keys 301 MB).
 - **Key file names have no hash.** Set `must-revalidate` on the key path, so
   that a browser does not keep old keys after a new deploy.
+- **The first wallet sync reads the full chain history.** The shielded part
+  must look at each shielded event to find the coins of the wallet, so on a
+  public network the first sync can take many minutes. The time increases
+  with the activity on the chain. The browser wallets keep their state, so
+  only their first start is slow. A script must keep the state too:
+  `serializeState()` on each of the three wallet parts, then `restore()` on
+  the next run. The state contains the secret keys, so encrypt it
+  (`src/wallet-cache.ts`). After a chain reset, delete the saved state.
+- **testkit `syncWallet` writes one log line for each wallet state**, before
+  its throttle. A long sync writes hundreds of lines. Its `timeout` is the
+  total time to a full sync, not the time between two states. Use our
+  `syncWallet` in `src/wallet.ts`: it writes the progress one time each 10 s.
 
 ---
 

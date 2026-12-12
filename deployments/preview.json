@@ -1,0 +1,17 @@
+{
+  "network": "preview",
+  "contract": "private-vaults",
+  "contractAddress": "8192f89440f360176b0f13b01e46e812c19dc8e0e8d0a568a3d360f506e32823",
+  "txId": "00657fa1e6683aa44d529baa0482a990a1a1dfcfa7457b24f7aca36510c9c6f5c3",
+  "blockHeight": 508909,
+  "deployedAt": "2026-12-12T11:18:08.582Z",
+  "deployer": "mn_addr_preview13u5fmasfk2e55yjes9k4eas7eete0t2ulz6v4u0mneuqzvuzpkxsl6a5qf",
+  "commit": "672ca3ac378f5e64f998bbb590e5f9ebe7689626",
+  "dirty": true,
+  "privateStateStore": "deploy-preview",
+  "verifierKeys": {
+    "cancel.verifier": "6a797670abb2cf53b4bd17d42327e16d87bf664b1827f238feda584678a5f929",
+    "claim.verifier": "fd2a944c271ec4bc0aa268444efb22ab4cc4642eafa8e3782b282a7a0f3273c0",
+    "createVault.verifier": "0caeed601d59ab85afe85733aae33cf79d88500453b0227eefe7ea9790df55ae"
+  }
+}

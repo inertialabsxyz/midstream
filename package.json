@@ -32,6 +32,7 @@
     "fund:wallets": "vite-node scripts/fund-wallets.ts",
     "fund:address": "vite-node scripts/fund-address.ts",
     "deploy:contract": "vite-node scripts/deploy-private-vaults.ts",
+    "deploy:token": "vite-node scripts/deploy-demo-token.ts",
     "validate": "yarn env:up && yarn wait:dust && yarn test:local; status=$?; yarn env:down; exit $status"
   },
   "dependencies": {

@@ -5,11 +5,20 @@
     "deploymentEnabled": false
   },
   "installCommand": "yarn install --frozen-lockfile",
-  "buildCommand": "[ -f contracts/managed/private-vaults/keys/claim.prover ] || { echo 'No proving keys. Use make app-deploy, not a Git build.' >&2; exit 1; }; yarn --cwd app build",
+  "buildCommand": "[ -f contracts/managed/private-vaults/keys/claim.prover ] && [ -f contracts/managed/demo-token/keys/mint.prover ] || { echo 'No proving keys. Use make app-deploy, not a Git build.' >&2; exit 1; }; yarn --cwd app build",
   "outputDirectory": "app/dist",
   "headers": [
     {
       "source": "/private-vaults/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/demo-token/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
