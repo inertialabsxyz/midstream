@@ -8,6 +8,7 @@ import { useApp, useTokens } from '../app-state';
 import { date, dateTime, duration, relative, shortKey, Token } from '../components/format';
 import { TestTokenFaucet } from '../components/TestTokenFaucet';
 import { VaultActivity } from '../components/VaultActivity';
+import { PrivacyNote, PrivateMark } from '../components/Privacy';
 import { useRateText } from './NewVaultPage';
 import { txSteps, useTask } from '../components/task';
 import { Badge, Button, Card, Field, Input, Modal, Notice, PageTitle, Row } from '../components/ui';
@@ -59,8 +60,8 @@ export function VaultsPage({ onNew, onReceive }: { onNew: () => void; onReceive:
   return (
     <>
       <PageTitle
-        title="Your vaults"
-        subtitle="The vaults that pay you, and the vaults that you pay into."
+        title="Your private vaults"
+        subtitle="Confidential payments that release over time. Only you and the other party can see the amounts, the parties and the dates."
         actions={
           <div className="flex gap-2">
             <Button variant="secondary" busy={vaults.loading} onClick={() => void refreshVaults()}>
@@ -70,6 +71,7 @@ export function VaultsPage({ onNew, onReceive }: { onNew: () => void; onReceive:
           </div>
         }
       />
+      <PrivacyNote />
       {vaults.error && (
         <Notice kind="error" title="Could not read the vaults">
           {vaults.error}
@@ -127,7 +129,9 @@ function GroupBox({ name, vaults, now }: { name: string; vaults: VaultView[]; no
     <section className="rounded-2xl border border-moss-200 bg-moss-50/60 p-4 md:col-span-2" aria-label={`Group ${name}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm text-moss-500">You pay · group of {vaults.length} payees</p>
+          <p className="flex items-center gap-1.5 text-sm text-moss-500">
+            <PrivateMark /> You pay · group of {vaults.length} payees
+          </p>
           <p className="break-words text-lg font-semibold">{name}</p>
           <p className="text-sm text-moss-600">
             {fmtWithSymbol(first.colorHex, total)} in total · taken {fmtWithSymbol(first.colorHex, taken)} · {active} of {vaults.length}{' '}
@@ -163,15 +167,20 @@ function EmptyState({ onNew, onReceive }: { onNew: () => void; onReceive: () => 
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <Card>
-        <h2 className="text-lg font-semibold">Pay someone over time</h2>
-        <p className="mt-1 text-moss-600">Lock tokens in a vault. They release to the payee steadily until the end date.</p>
+        <h2 className="text-lg font-semibold">Pay someone privately over time</h2>
+        <p className="mt-1 text-moss-600">
+          Lock shielded tokens in a private vault. They release to the payee steadily until the end date. Only you and the payee
+          can see the payment.
+        </p>
         <Button className="mt-4" onClick={onNew}>
-          Make a vault
+          Make a private vault
         </Button>
       </Card>
       <Card>
-        <h2 className="text-lg font-semibold">Get paid</h2>
-        <p className="mt-1 text-moss-600">Give your payment address to the payer. Their vault shows here when they make it.</p>
+        <h2 className="text-lg font-semibold">Get paid privately</h2>
+        <p className="mt-1 text-moss-600">
+          Give your payment address to the payer. Their private vault shows here when they make it. Only you and the payer can see it.
+        </p>
         <Button variant="secondary" className="mt-4" onClick={onReceive}>
           Show my payment address
         </Button>
@@ -221,7 +230,7 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
       await claim(session, providers, address, v.chain, progress);
       progress('Done. Updating your vaults…');
       await refreshVaults();
-      return `Claimed. The tokens are on the way to your wallet.`;
+      return `Claimed. The shielded tokens are on the way to your wallet.`;
     });
   const doCancel = () => {
     setConfirmCancel(false);
@@ -230,7 +239,7 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
       await cancel(session, providers, address, v.chain, progress);
       progress('Done. Updating your vaults…');
       await refreshVaults();
-      return 'The vault is stopped. The tokens are on the way to the wallets.';
+      return 'The vault is stopped. The shielded tokens are on the way to the wallets.';
     });
   };
 
@@ -238,7 +247,9 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
     <Card className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm text-moss-500">{v.role === 'depositor' ? 'You pay' : v.role === 'payee' ? 'You receive' : 'Vault'}</p>
+          <p className="flex items-center gap-1.5 text-sm text-moss-500">
+            <PrivateMark /> {v.role === 'depositor' ? 'You pay' : v.role === 'payee' ? 'You receive' : 'Vault'}
+          </p>
           {title ? (
             <>
               <p className="break-words font-medium">{title}</p>

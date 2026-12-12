@@ -6,6 +6,7 @@ import { useApp, useTokens } from '../app-state';
 import { useShieldedBalances } from '../components/balances';
 import { date, dateTime, duration, Token } from '../components/format';
 import { TestTokenFaucet } from '../components/TestTokenFaucet';
+import { PrivacyNote, PrivateMark } from '../components/Privacy';
 import { TokenEditor } from '../components/TokenEditor';
 import { txSteps, useTask } from '../components/task';
 import { Button, Card, Field, Input, Notice, PageTitle, Row, Select, Spinner, TextArea } from '../components/ui';
@@ -235,7 +236,11 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
 
   return (
     <>
-      <PageTitle title="New vault" subtitle="Lock tokens for one payee or more. They release steadily from the start to the end." />
+      <PageTitle
+        title="New private vault"
+        subtitle="Lock shielded tokens for one payee or more. They release steadily from the start to the end. Only you and each payee can see the terms."
+      />
+      <PrivacyNote />
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <Card className="space-y-6">
           {fromLink && rows[0]?.key === 0 && rows[0].address.trim() === fromLink && (
@@ -476,6 +481,10 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
               {several
                 ? 'You or a payee can stop a vault at any time. Then that payee keeps what is released, and you get back the rest. The other vaults do not change.'
                 : 'You or the payee can stop the vault at any time. Then the payee keeps what is released, and you get back the rest.'}
+            </p>
+            <p className="mt-3 flex items-start gap-1.5 text-sm text-moss-600">
+              <PrivateMark /> The amount, the payee and the dates are encrypted. The public chain shows only a commitment and a
+              zero-knowledge proof.
             </p>
             <label className="mt-4 flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-0.5 accent-brand-text" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />

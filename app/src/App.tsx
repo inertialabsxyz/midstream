@@ -23,6 +23,7 @@ import { ReceivePage } from './pages/ReceivePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WalletButton } from './components/WalletPanel';
 import { Logo, ThemeButton, Wordmark } from './components/Brand';
+import { PrivacyNote } from './components/Privacy';
 
 export function App() {
   const [connected, setConnected] = useState<Session | null>(null);
@@ -68,7 +69,7 @@ const Brand = () => (
     <h1 className="text-4xl">
       <Wordmark />
     </h1>
-    <p className="mt-2 text-moss-600">Private payments that release a little at a time.</p>
+    <p className="mt-2 text-moss-600">Private, confidential payments that release a little at a time.</p>
   </div>
 );
 
@@ -106,15 +107,15 @@ function Welcome({ onConnected }: { onConnected: (s: Session) => void }) {
     <Card className="space-y-5">
       {payee && (
         <Notice kind="info" title="You opened a payment link">
-          Connect your wallet to make a vault for <span className="font-mono">{shortAddress(payee)}</span>. You choose the amount
+          Connect your wallet to make a private vault for <span className="font-mono">{shortAddress(payee)}</span>. You choose the amount
           and the dates before anything is sent.
         </Notice>
       )}
+      <PrivacyNote />
       <div className="space-y-3 text-sm text-moss-700">
-        <Step n={1}>A payer locks tokens in a vault for a payee.</Step>
+        <Step n={1}>A payer locks shielded tokens in a private vault for a payee.</Step>
         <Step n={2}>The tokens release steadily between a start date and an end date.</Step>
         <Step n={3}>The payee takes what is released at any time. The payer or the payee can stop the vault at any time.</Step>
-        <p className="text-moss-500">Amounts, parties and dates stay private: only you and the other party can see them.</p>
       </div>
       {wallets.length === 0 ? (
         <Notice kind="warn" title="No wallet found">
@@ -244,7 +245,7 @@ function Unlock({
 
 type Page = 'vaults' | 'new' | 'receive' | 'settings';
 const PAGES: { id: Page; label: string }[] = [
-  { id: 'vaults', label: 'Vaults' },
+  { id: 'vaults', label: 'Private vaults' },
   { id: 'new', label: 'New vault' },
   { id: 'receive', label: 'Get paid' },
   { id: 'settings', label: 'Settings' },

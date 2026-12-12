@@ -390,6 +390,20 @@ DApp Connector API 4.1.0.
   HTTP 410). Blockfrost serves Preprod and Mainnet, and each request needs a
   project token for that network (`?project_id=`). Preview endpoints are
   still from Midnight, with no token.
+- **Blockfrost is shutting down.** On 12 December 2026, the Blockfrost
+  dashboard said that its API stops on 15 December 2026 (Preview),
+  30 December 2026 (Preprod) and 31 January 2027 (Mainnet). The notice speaks
+  about Cardano projects, and the Midnight docs did not mention it on that
+  date. They still named Blockfrost as the only public Midnight Preprod and
+  Mainnet provider, and there was no public replacement. The Midnight Preview
+  endpoints are not affected. Thus we did not deploy to Preprod: the Vercel
+  Production site uses Midnight Preview for now. Before Mainnet, find the new
+  provider (or run our own node and indexer), then change `src/config.ts`.
+- **Demeter (demeter.run) is Cardano only.** Blockfrost suggests it, but it
+  has no Midnight indexer or node.
+- **A saved wallet state is correct only for the indexer that made it.**
+  Blockfrost numbers its events differently from the Midnight indexer. After a
+  change of indexer, delete `midnight-level-db/wallet-cache/` for that network.
 - **Never put the Blockfrost token in a `VITE_*` value.** Vite writes it into
   the public bundle. The browser app uses the indexer of the wallet.
 - **Preview can reset.** It started a new chain on 7 November 2026, and all

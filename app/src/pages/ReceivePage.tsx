@@ -31,7 +31,7 @@ export function ReceivePage() {
 
   return (
     <>
-      <PageTitle title="Get paid" subtitle="Send this link to the person who pays you. It opens the app with your address filled in." />
+      <PageTitle title="Get paid" subtitle="Get paid privately. Send this link to the person who pays you. It opens the app with your address filled in." />
       <Card>
         <div className="flex flex-col gap-8 sm:flex-row sm:items-start">
           <div className="mx-auto shrink-0 rounded-2xl border border-moss-200 bg-white p-2.5 sm:mx-0">
@@ -93,11 +93,11 @@ export function ReceivePage() {
         <HowTo n={1} title="Share the link">
           Send it in a message or an email. It is safe to share: nobody can take your tokens with it.
         </HowTo>
-        <HowTo n={2} title="The payer makes a vault">
-          The vault shows in Vaults when the payer has made it. Only you and the payer can see it.
+        <HowTo n={2} title="The payer makes a private vault">
+          The vault shows in Private vaults when the payer has made it. Only you and the payer can see the amount and the dates.
         </HowTo>
         <HowTo n={3} title="Take your tokens" last>
-          The tokens release a little at a time. Take what is released whenever you like.
+          The tokens release a little at a time. Take what is released whenever you like. They go to your wallet as shielded tokens.
         </HowTo>
       </ol>
       <Notice>
