@@ -12,9 +12,22 @@ export const NETWORKS = [
   { id: 'preprod', label: 'Preprod' },
 ] as const;
 
-/** The network that the Connect card shows first (VITE_NETWORK_ID, or the last choice). Default: the local devnet. */
+export const networkLabel = (id: string): string =>
+  id === 'mainnet' ? 'Mainnet' : (NETWORKS.find((n) => n.id === id)?.label ?? id);
+
+/**
+ * The network of a site for a public network (VITE_NETWORK_ID is preview,
+ * preprod or mainnet): the user cannot choose a different one, because the
+ * site has contracts only there. Null on a devnet build: the user chooses.
+ */
+export const fixedNetworkId = (): string | null => {
+  const id = import.meta.env.VITE_NETWORK_ID;
+  return id && id !== 'undeployed' ? id : null;
+};
+
+/** The network that the Connect card uses: the fixed network, else the last choice, else the local devnet. */
 export const defaultNetworkId = (): string =>
-  localStorage.getItem('midstream-app:network') ?? import.meta.env.VITE_NETWORK_ID ?? 'undeployed';
+  fixedNetworkId() ?? localStorage.getItem('midstream-app:network') ?? import.meta.env.VITE_NETWORK_ID ?? 'undeployed';
 
 export const findWallets = (): InitialAPI[] =>
   Object.values(window.midnight ?? {}).filter(
@@ -34,8 +47,11 @@ export async function connectWallet(wallet: InitialAPI, networkId: string): Prom
   } catch (e) {
     if (/network id mismatch/i.test(errorText(e))) {
       throw new Error(
-        `${wallet.name} is set to a different network than "${networkId}". ` +
-          `Choose the network of the wallet here, or change the network in the wallet settings, then connect again.`,
+        fixedNetworkId()
+          ? `${wallet.name} is set to a different network. This app runs on ${networkLabel(networkId)}: ` +
+              `in ${wallet.name}, change the network to ${networkLabel(networkId)}, then connect again.`
+          : `${wallet.name} is set to a different network than "${networkId}". ` +
+              `Choose the network of the wallet here, or change the network in the wallet settings, then connect again.`,
       );
     }
     throw e;
@@ -43,7 +59,7 @@ export async function connectWallet(wallet: InitialAPI, networkId: string): Prom
   const status = await api.getConnectionStatus();
   if (status.status !== 'connected') throw new Error('The wallet did not connect');
   if (status.networkId !== networkId) {
-    throw new Error(`The wallet is on ${status.networkId}, not on ${networkId}. Change the network in the wallet.`);
+    throw new Error(`The wallet is on ${networkLabel(status.networkId)}, not on ${networkLabel(networkId)}. Change the network in the wallet.`);
   }
   localStorage.setItem('midstream-app:network', networkId);
   return api;

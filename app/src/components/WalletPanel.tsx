@@ -9,7 +9,7 @@ import { TokenEditor } from './TokenEditor';
 import { AllActivity } from './VaultActivity';
 import { Button, CopyButton, Mono, Notice, Spinner } from './ui';
 import { dust, feeHint, night, useFunds } from './WalletFunds';
-import { NETWORKS } from '../midnight/wallet';
+import { networkLabel } from '../midnight/wallet';
 
 export function WalletButton() {
   const { session } = useApp();
@@ -55,7 +55,7 @@ function WalletPanel({ funds, fundsError, onClose }: { funds: ReturnType<typeof 
         <div className="space-y-6 px-5 py-5">
           <section>
             <h3 className="mb-2 text-sm font-semibold text-moss-500">Account</h3>
-            <p className="text-sm">{NETWORKS.find((n) => n.id === session.networkId)?.label ?? session.networkId}</p>
+            <p className="text-sm">{networkLabel(session.networkId)}</p>
             <div className="mt-1 flex items-start gap-2">
               <Mono className="text-xs text-moss-600">{session.unshieldedAddress}</Mono>
               <CopyButton text={session.unshieldedAddress} />

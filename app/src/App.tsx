@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react';
 import type { InitialAPI } from '@midnightntwrk/dapp-connector-api';
 import { AppStateProvider, useApp } from './app-state';
-import { Button, Card, Field, Input, Notice, NoticeAction, Select } from './components/ui';
+import { Badge, Button, Card, Field, Input, Notice, NoticeAction, Select } from './components/ui';
 import { useTask } from './components/task';
 import { shortKey } from './components/format';
 import { loadNoteKeys, type NoteKeys } from './midnight/note-key';
@@ -16,7 +16,7 @@ import { readPayLink, shortAddress } from './midnight/pay-link';
 import { checkPassphrase, unlockPrivateState } from './midnight/private-state';
 import { DEFAULT_PROOF_SERVER_URL, type Session, readSession } from './midnight/providers';
 import { contractEditable, settings } from './midnight/settings';
-import { NETWORKS, connectWallet, defaultNetworkId, findWallets } from './midnight/wallet';
+import { NETWORKS, connectWallet, defaultNetworkId, findWallets, fixedNetworkId, networkLabel } from './midnight/wallet';
 import { VaultsPage } from './pages/VaultsPage';
 import { NewVaultPage } from './pages/NewVaultPage';
 import { ReceivePage } from './pages/ReceivePage';
@@ -76,6 +76,7 @@ const Brand = () => (
 function Welcome({ onConnected }: { onConnected: (s: Session) => void }) {
   const [wallets, setWallets] = useState<InitialAPI[]>([]);
   const [chosen, setChosen] = useState(0);
+  const fixed = fixedNetworkId();
   const [networkId, setNetworkId] = useState(defaultNetworkId);
   const [advanced, setAdvanced] = useState(false);
   const task = useTask();
@@ -134,27 +135,41 @@ function Welcome({ onConnected }: { onConnected: (s: Session) => void }) {
           </Field>
         )
       )}
+      {fixed && (
+        <Notice kind="info" title={`This app runs on Midnight ${networkLabel(fixed)}`}>
+          {fixed === 'mainnet' ? (
+            <>Set your wallet to the {networkLabel(fixed)} network before you connect.</>
+          ) : (
+            <>
+              {networkLabel(fixed)} is a test network: its tokens have no value. Set your wallet to the {networkLabel(fixed)}{' '}
+              network before you connect.
+            </>
+          )}
+        </Notice>
+      )}
       <Button size="lg" className="w-full" busy={task.busy} disabled={wallets.length === 0} onClick={connect}>
         Connect wallet
       </Button>
-      <div>
-        <button className="text-sm text-moss-500 underline-offset-2 hover:underline" onClick={() => setAdvanced((a) => !a)}>
-          {advanced ? 'Hide network' : `Network: ${NETWORKS.find((n) => n.id === networkId)?.label ?? networkId}`}
-        </button>
-        {advanced && (
-          <div className="mt-3">
-            <Field label="Network" hint="Use the same network as your wallet. The wallet refuses a different network.">
-              <Select value={networkId} onChange={(e) => setNetworkId(e.target.value)}>
-                {NETWORKS.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-        )}
-      </div>
+      {!fixed && (
+        <div>
+          <button className="text-sm text-moss-500 underline-offset-2 hover:underline" onClick={() => setAdvanced((a) => !a)}>
+            {advanced ? 'Hide network' : `Network: ${networkLabel(networkId)}`}
+          </button>
+          {advanced && (
+            <div className="mt-3">
+              <Field label="Network" hint="Use the same network as your wallet. The wallet refuses a different network.">
+                <Select value={networkId} onChange={(e) => setNetworkId(e.target.value)}>
+                  {NETWORKS.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+          )}
+        </div>
+      )}
       {task.view}
     </Card>
   );
@@ -280,6 +295,11 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
               <Logo size={32} />
               <Wordmark className="text-xl" />
             </button>
+            {session.networkId !== 'mainnet' && (
+              <span title="A test network: its tokens have no value.">
+                <Badge tone="amber">{networkLabel(session.networkId)}</Badge>
+              </span>
+            )}
             <nav className="flex gap-1" aria-label="Main">
               {PAGES.map((p) => (
                 <button
@@ -308,7 +328,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
         {!contractAddress && (page === 'vaults' || page === 'new') && !contractEditable(session.networkId) ? (
           // A public network: the contract comes from the build (VITE_CONTRACT_ADDRESS), and this build has none.
           <Notice kind="warn" title="Not available on this network">
-            <p>This site has no vault contract for {NETWORKS.find((n) => n.id === session.networkId)?.label ?? session.networkId}.</p>
+            <p>This site has no vault contract for {networkLabel(session.networkId)}.</p>
             <p>Connect your wallet on a different network, or ask your provider.</p>
           </Notice>
         ) : !contractAddress && (page === 'vaults' || page === 'new') ? (

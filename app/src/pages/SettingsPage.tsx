@@ -11,7 +11,7 @@ import { contractStateData } from '../midnight/common';
 import { addNoteKeys, backupText, parseBackup } from '../midnight/note-key';
 import { DEFAULT_PROOF_SERVER_URL, type ProvingMode } from '../midnight/providers';
 import { contractEditable, normalizeContractAddress, parseTokenColors } from '../midnight/settings';
-import { NETWORKS } from '../midnight/wallet';
+import { networkLabel } from '../midnight/wallet';
 import { useTheme, type ThemeChoice } from '../theme';
 
 export function SettingsPage() {
@@ -340,4 +340,3 @@ function About() {
   );
 }
 
-const networkLabel = (id: string) => NETWORKS.find((n) => n.id === id)?.label ?? id;
