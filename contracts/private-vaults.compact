@@ -105,8 +105,7 @@ export pure circuit noteCommitment(n: Note): Bytes<32> {
 // The nullifier is bound to the commitment, thus to all fields of the note.
 // Two different notes have different nullifiers, also if a caller gives them
 // the same rho and salt. Without this, a party could make a second note with
-// the rho and salt of a vault, spend it, and lock that vault for ever
-// (docs/AUDIT.md, LP-02).
+// the rho and salt of a vault, spend it, and lock that vault for ever.
 //
 // c is public (a leaf of `notes`), but rho is secret to the two parties.
 // Thus an observer cannot link a nullifier to its leaf.

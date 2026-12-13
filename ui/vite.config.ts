@@ -1,6 +1,6 @@
 // Vite configuration for the midstream browser DApp.
 //
-// Midnight-specific items (see docs/MIDNIGHT-LESSONS.md, section "Browser UI"):
+// Midnight-specific items:
 //   - publicDir: the compiler output. FetchZkConfigProvider gets
 //     <origin>/<contract>/keys/<circuit>.{prover,verifier},
 //     <origin>/<contract>/zkir/<circuit>.bzkir and

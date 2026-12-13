@@ -162,7 +162,7 @@ export const MIN_SEED_SIZE = 32;
  *
  * A short seed gives a key that anyone can calculate (an empty seed, or 1
  * byte: 256 possible keys). With that key, anyone can open all notes of the
- * party and cancel its vaults (docs/AUDIT.md, LP-05). Thus a short seed, or
+ * party and cancel its vaults. Thus a short seed, or
  * a text that is not hex (for example a mnemonic), makes this function throw.
  * For a mnemonic wallet, give the seed bytes that BIP-39 derives from the
  * words, not the words.
@@ -440,7 +440,7 @@ export type ScanIdentity = {
    * has format 0x02 and gives THIS key for each role of the party. Otherwise
    * a payout that the other party makes (for example a cancel by the
    * depositor) would go to a coin that the party's wallet cannot see
-   * (docs/AUDIT.md, LP-04). A DApp that pays with the long payment address
+   *. A DApp that pays with the long payment address
    * must give it.
    */
   zswapEncKey?: Uint8Array;
@@ -450,7 +450,7 @@ export type ScanIdentity = {
  * The role of the party in `note`, or undefined. A role needs BOTH keys of
  * that role: the X25519 key (which only lets the party read the note) and the
  * coin key (which gets the payouts). A note that has only one of them is not
- * for this party (docs/AUDIT.md, LP-03).
+ * for this party.
  */
 const isParty = (p: Note['payee'], id: ScanIdentity): boolean => equal(p.encKey, id.keys.publicKey) && equal(p.coinKey.bytes, id.coinKey);
 
@@ -527,7 +527,7 @@ export const scanInbox = (ledger: Ledger, id: ScanIdentity, contractAddress: str
  * the caller ALWAYS comes from the caller's own wallet (`own`), never from the
  * note. Otherwise a depositor could write an incorrect key for the payee in the
  * note, and each claim of the payee would pay a coin that the payee's wallet
- * cannot see (docs/AUDIT.md, LP-04).
+ * cannot see.
  */
 export const payoutEncKeyMappings = (
   note: Note,

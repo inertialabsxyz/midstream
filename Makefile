@@ -144,7 +144,7 @@ deploy-contract-preprod: ## Deploy the private vault to Midnight Preprod (for ma
 
 # Mainnet uses real NIGHT and DUST, and a deploy cannot be undone. The script
 # refuses to run without CONFIRM=yes, or with changes that are not committed.
-# Before Mainnet, docs/AUDIT.md section 6 says: fix LP-07 to LP-16, do a full
+# Before Mainnet: fix the open findings of the security review, do a full
 # devnet run, get a second review, and decide about the maintenance key.
 deploy-contract-mainnet: ## Deploy the private vault to Midnight Mainnet: make deploy-contract-mainnet CONFIRM=yes
 	$(MAKE) deploy-contract NETWORK=mainnet DEPLOY_CONFIRM_MAINNET=$(CONFIRM)

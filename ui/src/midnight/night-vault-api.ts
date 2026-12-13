@@ -7,7 +7,7 @@
 //
 // The key comes from the note key of the private vault (vaultsSecretKeyFrom),
 // so the recovery key file of the note key also recovers it. A key that only
-// the browser store holds is lost with the store (docs/AUDIT.md, LP-06).
+// the browser store holds is lost with the store.
 import { deployContract, submitCallTx } from '@midnight-ntwrk/midnight-js-contracts';
 import { MidnightBech32m, UnshieldedAddress } from '@midnightntwrk/wallet-sdk-address-format';
 import { ledger, pureCircuits, type Vault } from '../../../contracts/managed/vaults/contract/index.js';

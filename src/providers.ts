@@ -20,7 +20,7 @@ export type VaultsProviders = MidnightProviders<any>;
  * For a DApp, use a FIXED name (so that the next run finds the same store) and
  * a password that the user gives. Do not put the password in the code: anyone
  * who reads the code and gets the store files can read the secrets
- * (docs/AUDIT.md, LP-06).
+ *.
  */
 export type PrivateStore = { name: string; password: string };
 

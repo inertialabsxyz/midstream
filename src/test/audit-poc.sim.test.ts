@@ -1,4 +1,4 @@
-// Audit proof-of-concept tests (docs/AUDIT.md). In memory, no Docker:
+// Regression tests for the security review findings. In memory, no Docker:
 //
 //   npx vitest run src/test/audit-poc.sim.test.ts
 //

@@ -17,7 +17,7 @@ export function NightVaultPanel() {
   const { session, providersFor } = useSession();
   const [address, setAddress] = useState<string | null>(() => savedAddress.get(session.networkId, 'vaults'));
   // The depositor key comes from the note key, so that the recovery key file
-  // also recovers it (docs/AUDIT.md, LP-06).
+  // also recovers it.
   const [root, setRoot] = useState<Uint8Array | null | undefined>(undefined);
   const providers = () => providersFor(ZK_PATH.vaults);
 

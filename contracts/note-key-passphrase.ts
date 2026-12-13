@@ -2,7 +2,7 @@
 //
 // A browser wallet does not give its seed to a DApp, and a key from a wallet
 // signature does not work: a Midnight wallet signs with random data, so each
-// signature of the same message is different (docs/MIDNIGHT-LESSONS.md §6a).
+// signature of the same message is different.
 // Thus the app derives the X25519 note key from the passphrase that the user
 // types, and the coin public key of the wallet:
 //

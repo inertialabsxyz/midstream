@@ -9,7 +9,7 @@
 // This module does no network call. The caller gives the zswap start and end
 // index of the transaction (from the indexer). The chain scan gets them for
 // all calls of the contract in one subscription, so that it does not show the
-// indexer which transaction is of interest (THREAT-MODEL.md, 3.3).
+// indexer which transaction is of interest.
 
 import { type ContractAddress, decodeShieldedCoinInfo } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-runtime';
 import { Transaction, ZswapOutput } from '@midnight-ntwrk/midnight-js-protocol/v9';

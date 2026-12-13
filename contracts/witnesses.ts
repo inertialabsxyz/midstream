@@ -26,7 +26,7 @@ const DEPOSITOR_INFO = new TextEncoder().encode('night-vault:depositor:v1');
  * so the result is independent of the other keys from the same root.
  *
  * A random key that only one store holds is lost with the store. The
- * depositor then cannot cancel its vaults (docs/AUDIT.md, LP-06). With this
+ * depositor then cannot cancel its vaults. With this
  * key, the root secret recovers it.
  */
 export const vaultsSecretKeyFrom = (root: Uint8Array): Uint8Array => {

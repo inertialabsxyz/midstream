@@ -99,9 +99,9 @@ export async function createVault(
  * Finds the vaults of the user from the chain, and follows each to its current
  * note. A vault is the user's only if it has both keys of the user (the note
  * key and the wallet coin key) in one role. A vault in which the user is the
- * payee must hold a token in `acceptedColorsHex` (docs/AUDIT.md, LP-03). The
+ * payee must hold a token in `acceptedColorsHex`. The
  * sealed note must give the wallet's own Zswap key, so that a payout by the
- * other party reaches this wallet (LP-04).
+ * other party reaches this wallet.
  */
 export const findVaults = (
   s: Session,
@@ -119,9 +119,9 @@ export const findVaults = (
 
 /**
  * The encryption key of each coin public key that can get a payout
- * (additionalCoinEncPublicKeyMappings, plan.md fact 18). The keys of the
+ * (additionalCoinEncPublicKeyMappings). The keys of the
  * parties come from the sealed note (format 0x02). For our own coin key,
- * always the wallet key: a key in the note never replaces it (LP-04).
+ * always the wallet key: a key in the note never replaces it.
  */
 const encMappings = (s: Session, v: ChainVault, note: Note): Map<string, string> =>
   payoutEncKeyMappings(note, v.zswapKeys, { coinKey: hexToBytes(s.coinPublicKey), zswapEncKey: hexToBytes(s.encryptionPublicKey) });

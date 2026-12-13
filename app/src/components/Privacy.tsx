@@ -1,5 +1,5 @@
 // The privacy marks of the app. Keep the text true to
-// docs/private-vault/THREAT-MODEL.md: the token type can be visible on the chain.
+// the privacy of the contract: the token type can be visible on the chain.
 
 /** A small lock icon and the word "Private". */
 export function PrivateMark() {
@@ -14,7 +14,7 @@ export function PrivateMark() {
   );
 }
 
-/** What the chain shows, and what it keeps private. Keep this true to docs/private-vault/THREAT-MODEL.md. */
+/** What the chain shows, and what it keeps private. Keep this true to the privacy of the contract. */
 export function PrivacyNote() {
   return (
     <div className="mb-6 flex items-start gap-3 rounded-2xl border border-moss-200 bg-moss-50/60 px-4 py-3 text-sm text-moss-700">

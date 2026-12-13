@@ -52,7 +52,7 @@ Then:
 5. In Settings, add the tokens that you accept as a payee (their token
    colors). A vault in which you are the payee shows only if it holds one of
    them. Anyone can make a token and a vault for you, so add only tokens that
-   you know (docs/AUDIT.md, LP-03).
+   you know.
 
 An operator can set the contract address and the accepted tokens at build
 time with `VITE_CONTRACT_ADDRESS` and `VITE_ACCEPTED_TOKENS` (see
@@ -113,8 +113,7 @@ An operator can also give default token names with `VITE_TOKEN_LIST`.
   make this key again, so the app asks the user to download the file. A
   restored file adds its keys. It does not replace the passphrase key.
 - **Not from a wallet signature.** A Midnight wallet signs with random data,
-  so a signature cannot make the same key two times
-  (`docs/MIDNIGHT-LESSONS.md` §6a).
+  so a signature cannot make the same key two times.
 - **The payment address** depends on the wallet account and the passphrase
   key. It does not depend on the contract.
 

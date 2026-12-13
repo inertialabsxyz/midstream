@@ -151,7 +151,7 @@ function TokenNames() {
   );
 }
 
-// docs/AUDIT.md, LP-03: anyone can make a vault for you with a token that
+// Anyone can make a vault for you with a token that
 // they minted. The app shows a vault in which you are the payee only if its
 // token is in this list.
 function AcceptedTokens() {

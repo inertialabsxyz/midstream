@@ -194,7 +194,7 @@ The nullifier is bound to the commitment, thus to all fields of the note. Two
 different notes always have different nullifiers, also if a caller gives them
 the same `rho` and `salt`. Before this rule, the nullifier was
 `H(rho, salt)`, and a party could make a second note with the `rho` and `salt`
-of a vault, spend it, and lock the vault for ever (`docs/AUDIT.md`, LP-02).
+of a vault, spend it, and lock the vault for ever.
 
 `c` is public (a leaf of `notes`), but `rho` is secret to the two parties.
 Thus a nullifier does not show which commitment it spends.
@@ -263,7 +263,7 @@ What each call shows in public, and what it keeps private:
 | `claim` | The nullifier, `now` and `now + 600`, the next commitment (if the vault is not complete), a Zswap spend and outputs | Which note is spent, the amounts, the payee key, the change coin |
 | `cancel` | The nullifier, `now` and `now + 600`, a Zswap spend and outputs | Which note is spent, the amounts, both keys |
 
-The token color is possibly public (see `THREAT-MODEL.md`, section 2).
+The token color is possibly public.
 
 ---
 
@@ -381,7 +381,7 @@ The seed alone recovers all vaults of a party.
 The seed must have 32 bytes or more (`MIN_SEED_SIZE`), as bytes or as hex
 text. A shorter seed, or a text that is not hex (for example a mnemonic),
 makes `encryptionKeysFromSeed` throw. A short seed gives a key that anyone can
-calculate (`docs/AUDIT.md`, LP-05). For a mnemonic wallet, give the BIP-39
+calculate. For a mnemonic wallet, give the BIP-39
 seed bytes, not the words.
 
 **Browser DApp (`ui/`).** A browser wallet does not give its seed to a DApp.
@@ -500,7 +500,7 @@ Properties:
   lets the party read the note. The coin key gets the payouts. Without this
   rule, a depositor could make a vault with the payee's X25519 key and its own
   coin key: the payee's DApp would show "a vault for you", and each claim
-  would pay the depositor (`docs/AUDIT.md`, LP-03).
+  would pay the depositor.
 - In the payee role, the scan accepts only the token colors that the party
   gives (`acceptedColors`). A vault of a token that anyone can mint is
   ignored. The depositor role has no token check: the depositor chose the
@@ -511,7 +511,7 @@ Properties:
   DApps do), the scan accepts only a format 0x02 note that gives this key for
   each role of the party (`ownZswapKeyAgrees`, `:369`). Otherwise the other
   party could make a payout (for example a cancel by the depositor) to a coin
-  that the party's wallet cannot see (`docs/AUDIT.md`, LP-04). A party cannot
+  that the party's wallet cannot see. A party cannot
   check the key of the other party: that is the other party's own risk.
 - The scan does not know the terms that the parties agreed. The DApp must
   show the total, start, end, token and the other party before the user
@@ -671,7 +671,7 @@ The DApps take them from the sealed note (format 0x02) with
 `payoutEncKeyMappings` (`contracts/private-vaults-delivery.ts:430`). The key
 of the caller always comes from the caller's own wallet. A key in the note
 never replaces it, so an incorrect key in the note cannot hide the caller's
-own payout (`docs/AUDIT.md`, LP-04).
+own payout.
 
 ---
 
@@ -858,9 +858,8 @@ recover: `sk = vaultsSecretKeyFrom(root) = HKDF-SHA256(root, info =
 "night-vault:depositor:v1")` (`contracts/witnesses.ts:32`). The root is the
 wallet seed in Node.js, and the note key of the private vault in the browser
 (`ui/`), which is in the recovery key file. If the store is lost, the root
-gives the same key, and the depositor can still cancel (`docs/AUDIT.md`,
-LP-06). `createVaultsPrivateState` has no random default key. The private
-state store has a password that the caller gives (`src/providers.ts`,
+gives the same key, and the depositor can still cancel.
+`createVaultsPrivateState` has no random default key. The private state store has a password that the caller gives (`src/providers.ts`,
 `PrivateStore`); the tests use `ephemeralStore()`, a new store with a random
 password.
 
@@ -1042,10 +1041,10 @@ I found these items when I read the code for this document.
 | ID | Item | Status |
 |---|---|---|
 | F1 | A depositor could cancel with an old `now` | **Fixed** (both vaults) |
-| F2 | THREAT-MODEL.md section 3.3 was out of date | **Fixed** |
+| F2 | The privacy notes on the coin index were out of date | **Fixed** |
 | F3 | The scan reads the state and the calls at two different times | Known limit. The scan fails safe |
-| F4 | The circuit cannot verify the sealed note | Known limit (threat model 3.4) |
-| F5 | The proof server gets the full note | Known limit (threat model 3.3) |
+| F4 | The circuit cannot verify the sealed note | Known limit |
+| F5 | The proof server gets the full note | Known limit |
 | F6 | Concurrency | Open. Waits for midnight-ledger#903 |
 
 ### F1. A depositor could cancel with an old `now` (fixed)
@@ -1094,12 +1093,12 @@ and `now + 600`, and gives `now`.
 **Remaining risk:** the depositor can move a cancel back by up to 599 s
 (section 3.4).
 
-### F2. THREAT-MODEL.md section 3.3 was out of date (fixed)
+### F2. The privacy notes on the coin index were out of date (fixed)
 
-It said that `contractCoinMtIndex` asks the indexer for one transaction. Phase
+They said that `contractCoinMtIndex` asks the indexer for one transaction. Phase
 8 changed the chain scan: it gets the zswap indexes of all calls in its
-subscription. Only the tests use `contractCoinMtIndex` now. Section 3.3 now
-says this. Section 4 also had the statement "the depositor cannot take back
+subscription. Only the tests use `contractCoinMtIndex` now. The notes now
+say this. They also had the statement "the depositor cannot take back
 what is due", which was not true before the F1 fix. It now gives the 599 s
 limit.
 
@@ -1116,14 +1115,13 @@ the scan again.
 ### F4. The circuit cannot verify the sealed note
 
 A depositor can write garbage, or a note for a different vault, to the inbox.
-The payee then cannot find the vault. This is known (`THREAT-MODEL.md`,
-section 3.4). The payee must not think that it is paid until its scan finds
+The payee then cannot find the vault. This is a known limit. The payee must not think that it is paid until its scan finds
 and verifies the vault.
 
 ### F5. The proof server gets the full note
 
 The witnesses go to the proof server. Use a proof server that the party
-controls. This is known (`THREAT-MODEL.md`, section 3.3).
+controls. This is a known limit.
 
 ### F6. Concurrency is open
 

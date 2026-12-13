@@ -119,7 +119,6 @@ describe('delivery (unit)', () => {
       expect(encryptionKeysFromSeed('0x' + hex(seed))).toEqual(encryptionKeysFromSeed(seed));
     });
 
-    // docs/AUDIT.md, LP-05.
     it('refuses a seed with less than 32 bytes, as bytes or as hex', () => {
       for (const n of [0, 1, 16, 31]) {
         expect(() => encryptionKeysFromSeed(new Uint8Array(n))).toThrow('32 bytes or more');
@@ -370,7 +369,7 @@ describe('delivery (contract and scan)', () => {
   });
 });
 
-// docs/AUDIT.md, LP-03: a role needs both keys of the party, and a payee vault
+// A role needs both keys of the party, and a payee vault
 // must hold a token that the party accepts.
 describe('scan identity checks (LP-03)', () => {
   it('ignores a vault with the payee X25519 key and a different payout coin key', async () => {
@@ -432,7 +431,7 @@ describe('scan identity checks (LP-03)', () => {
   });
 });
 
-// docs/AUDIT.md, LP-04: the Zswap encryption keys of the parties, for a payout
+// The Zswap encryption keys of the parties, for a payout
 // to the party that is not the caller.
 describe('Zswap keys for the payouts (LP-04)', () => {
   const PAYEE_ZSWAP = bytes32();

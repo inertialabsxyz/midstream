@@ -1,6 +1,6 @@
 // Vite configuration for the midstream customer app (private vaults only).
 //
-// Midnight-specific items (see docs/MIDNIGHT-LESSONS.md, section "Browser UI"):
+// Midnight-specific items:
 //   - publicDir: public/, with a link to the compiler output of the private
 //     vault. FetchZkConfigProvider gets
 //     <origin>/<contract>/keys/<circuit>.{prover,verifier},

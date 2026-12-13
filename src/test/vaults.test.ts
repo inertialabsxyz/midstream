@@ -170,7 +170,7 @@ describe(`Vaults Contract (${network})`, () => {
       compiledContract: CompiledVaultsContract,
       privateStateId: PRIVATE_STATE_ID,
       // A test: a random depositor key, not recoverable. A DApp gives
-      // vaultsSecretKeyFrom(root) (docs/AUDIT.md, LP-06).
+      // vaultsSecretKeyFrom(root).
       initialPrivateState: createVaultsPrivateState(new Uint8Array(randomBytes(32))),
     });
     contractAddress = deployed.deployTxData.public.contractAddress;

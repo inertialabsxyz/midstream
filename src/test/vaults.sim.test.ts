@@ -277,7 +277,7 @@ describe('timed vault (in memory)', () => {
   });
 });
 
-// docs/AUDIT.md, LP-06: the depositor key comes from a root secret that the
+// The depositor key comes from a root secret that the
 // user can recover, and the store has no fixed password.
 describe('depositor key and private store (LP-06)', () => {
   it('vaultsSecretKeyFrom gives the same 32-byte key for the same root, and a different key for a different root', () => {

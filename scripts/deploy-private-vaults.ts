@@ -19,7 +19,7 @@
 // encrypted with MIDNIGHT_DEPLOY_STORE_PASSWORD, in the private state store
 // "deploy-<network>" (midnight-level-db/). Back up that folder and keep the
 // password. The maintenance key can replace the circuits, so it can take the
-// funds in the vaults: on Mainnet, this needs a decision (see docs/AUDIT.md).
+// funds in the vaults: on Mainnet, this needs a decision.
 //
 // The JSON file also has the git commit and a SHA-256 of each verifier key.
 // The Vercel app (make app-deploy) must serve keys from the same compile.
@@ -67,7 +67,7 @@ const OUT_FILE = path.join(OUT_DIR, `${network}.json`);
 let wallet: MidnightWalletProvider | undefined;
 try {
   preflight(OUT_FILE, 'A private vault contract');
-  if (network === 'mainnet') logger.warn('MAINNET deploy. Open items before Mainnet: docs/AUDIT.md section 6.');
+  if (network === 'mainnet') logger.warn('MAINNET deploy. Fix the open security findings before Mainnet.');
   const verifierKeys = verifierKeyHashes(privateVaultsZkConfigPath, 'claim.prover', 'compile-private');
   const git = gitState();
   if (git.dirty) logger.warn('The work tree has changes that are not committed. The deploy will not match a commit.');

@@ -42,7 +42,7 @@ export const settings = {
   /**
    * The token colors (64 hex digits each) that the user accepts as a payee,
    * for each network. The vault scan ignores a payee vault of any other token
-   * (docs/AUDIT.md, LP-03). Default: VITE_ACCEPTED_TOKENS.
+   *. Default: VITE_ACCEPTED_TOKENS.
    */
   acceptedTokens: {
     get: (networkId: string): string[] => {
