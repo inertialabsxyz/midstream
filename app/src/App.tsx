@@ -22,7 +22,7 @@ import { NewVaultPage } from './pages/NewVaultPage';
 import { ReceivePage } from './pages/ReceivePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WalletButton } from './components/WalletPanel';
-import { Logo, ThemeButton, Wordmark } from './components/Brand';
+import { GitHubLink, Logo, ThemeButton, Wordmark } from './components/Brand';
 import { PrivacyNote } from './components/Privacy';
 
 export function App() {
@@ -46,7 +46,8 @@ export function App() {
   }
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center px-4 py-12">
-      <div className="absolute right-4 top-4">
+      <div className="absolute right-4 top-4 flex items-center gap-3">
+        <GitHubLink />
         <ThemeButton />
       </div>
       <div className="w-full max-w-md space-y-6">
@@ -314,6 +315,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
             </nav>
           </div>
           <div className="flex items-center gap-3">
+            <GitHubLink />
             <ThemeButton />
             <WalletButton />
             <Button variant="secondary" size="sm" onClick={onSignOut}>
