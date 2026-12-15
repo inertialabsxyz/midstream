@@ -33,7 +33,7 @@ export interface WalletCache {
 }
 
 export function walletCache(network: string, secret: WalletSecret, password: string): WalletCache {
-  const id = createHash('sha256').update(`linear-pay-wallet-cache:${network}:${secret.kind}:${secret.value}`).digest('hex');
+  const id = createHash('sha256').update(`midstream-wallet-cache:${network}:${secret.kind}:${secret.value}`).digest('hex');
   return {
     file: path.join(WALLET_CACHE_DIR, `${network}-${id.slice(0, 16)}.json`),
     password,
