@@ -9,7 +9,8 @@ import { useTask } from '../components/task';
 import { Button, Card, Field, Input, Modal, Notice, PageTitle, Row, TextArea } from '../components/ui';
 import { contractStateData } from '../midnight/common';
 import { addNoteKeys, backupText, parseBackup } from '../midnight/note-key';
-import { DEFAULT_PROOF_SERVER_URL, type ProvingMode } from '../midnight/providers';
+import { DEFAULT_PROOF_SERVER_URL, isLocalUrl, type ProvingMode } from '../midnight/providers';
+import { ProofDestinationNotice } from '../components/ProofDestination';
 import { contractEditable, normalizeContractAddress, parseTokenColors } from '../midnight/settings';
 import { networkLabel } from '../midnight/wallet';
 import { useTheme, type ThemeChoice } from '../theme';
@@ -294,21 +295,30 @@ function ProofSettings() {
   return (
     <Section
       title="Private proofs"
-      description="Each transaction needs a zero-knowledge proof. The proof inputs include your private vault data."
+      description="Each transaction needs a zero-knowledge proof. The proof server gets your vault note: a party that has the note can see the vault and stop it."
     >
       <div className="space-y-2 text-sm">
         <label className="flex items-start gap-2">
           <input type="radio" className="radio mt-0.5" checked={mode === 'wallet'} onChange={() => setMode('wallet')} />
           <span>
             <span className="font-medium">My wallet makes the proofs</span>
-            <span className="block text-moss-500">Recommended. The wallet uses the proof server in its own settings.</span>
+            <span className="block text-moss-500">
+              Easiest. The wallet sends your vault note to the proof server in its own settings
+              {session.walletProverUri ? (
+                <>
+                  : <code className="break-all">{session.walletProverUri}</code>.
+                </>
+              ) : (
+                '. This app cannot see which server that is.'
+              )}
+            </span>
           </span>
         </label>
         <label className="flex items-start gap-2">
           <input type="radio" className="radio mt-0.5" checked={mode === 'local'} onChange={() => setMode('local')} />
           <span>
             <span className="font-medium">A proof server on my computer</span>
-            <span className="block text-moss-500">Do not use a public proof server: it would see your private data.</span>
+            <span className="block text-moss-500">Safest. Your vault note stays on your computer.</span>
           </span>
         </label>
       </div>
@@ -317,6 +327,10 @@ function ProofSettings() {
           <Input value={url} onChange={(e) => setUrl(e.target.value)} />
         </Field>
       )}
+      {mode === 'local' && url.trim() !== '' && !isLocalUrl(url) && (
+        <Notice kind="warn">This address is not on your computer. That server gets your vault notes.</Notice>
+      )}
+      {!changed && <ProofDestinationNotice />}
       <Button disabled={!changed} onClick={() => setProving({ mode, proofServerUrl: url })}>
         Save
       </Button>

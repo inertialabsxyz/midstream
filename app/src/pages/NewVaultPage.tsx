@@ -18,6 +18,7 @@ import { allKeys } from '../midnight/note-key';
 import { forgetPayLink, readPayLink, shortAddress } from '../midnight/pay-link';
 import { bytesToHex } from '../midnight/common';
 import { nowClock } from '../midnight/vault-view';
+import { ProofDestinationNotice } from '../components/ProofDestination';
 
 const HOUR = 3_600n;
 const DAY = 24n * HOUR;
@@ -486,6 +487,9 @@ export function NewVaultPage({ onDone }: { onDone: () => void }) {
               <PrivateMark /> The amount, the payee and the dates are encrypted. The public chain shows only a commitment and a
               zero-knowledge proof.
             </p>
+            <div className="mt-4">
+              <ProofDestinationNotice action="To lock the tokens" />
+            </div>
             <label className="mt-4 flex items-start gap-2 text-sm">
               <input type="checkbox" className="mt-0.5 accent-brand-text" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
               <span>{several ? 'I checked the payment address of each payee.' : 'I checked the payment address of the payee.'}</span>

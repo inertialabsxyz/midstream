@@ -15,6 +15,7 @@ import { Badge, Button, Card, Field, Input, Modal, Notice, PageTitle, Row } from
 import { VAULT_NAME_MAX } from '../../../contracts/private-vaults-delivery.js';
 import { cancel, claim, missingZswapKey } from '../midnight/private-vault-api';
 import { groupVaults } from '../midnight/vault-group';
+import { ProofDestinationNotice } from '../components/ProofDestination';
 import {
   cancelSplit,
   dueNow,
@@ -328,6 +329,7 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
         {showActivity && <VaultActivity v={v} />}
       </div>
 
+      {v.open && isPayee && due > 0n && !blocked('claim') && <ProofDestinationNotice action="To take tokens" />}
       {v.open && (
         <div className="flex flex-wrap gap-2">
           {isPayee && (
@@ -348,6 +350,9 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
       <LabelEditor v={v} open={renaming} onClose={() => setRenaming(false)} />
       <Modal open={confirmCancel} title="Stop this vault?" onClose={() => setConfirmCancel(false)}>
         <CancelPreview v={v} />
+        <div className="mt-4">
+          <ProofDestinationNotice action="To stop this vault" />
+        </div>
         <div className="mt-6 flex justify-end gap-2">
           <Button variant="secondary" onClick={() => setConfirmCancel(false)}>
             Keep it

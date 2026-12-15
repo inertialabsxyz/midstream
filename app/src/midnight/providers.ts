@@ -31,11 +31,39 @@ import { openPrivateState } from './private-state';
  *    the request to the proof server in its settings.
  *  - local: a proof server that you run (`make proof-up`, port 6300).
  * Do not use a public proof server: it sees the private inputs of the proof
- * (the note, the secret key).
+ * (the note, the secret key). The note is enough to see a vault and to stop
+ * it (private-vaults.compact: the opening is the authorization).
  */
 export type ProvingMode = 'wallet' | 'local';
 export type Proving = { mode: ProvingMode; proofServerUrl: string };
 export const DEFAULT_PROOF_SERVER_URL = 'http://127.0.0.1:6300';
+
+/**
+ * Where the proof inputs go.
+ *  - local: a proof server on this computer.
+ *  - remote: a proof server on another computer. It sees the notes.
+ *  - unknown: the wallet proves, and it does not tell where.
+ * `url`: the address of the proof server, if known.
+ */
+export type ProofDestination = { kind: 'local' | 'remote' | 'unknown'; url?: string };
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+
+/** True if the URL is a server on this computer. False for a URL that does not parse. */
+export function isLocalUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return LOCAL_HOSTS.has(host) || host.endsWith('.localhost');
+  } catch {
+    return false;
+  }
+}
+
+export function proofDestination(proving: Proving, walletProverUri: string | undefined): ProofDestination {
+  const url = proving.mode === 'local' ? proving.proofServerUrl : walletProverUri;
+  if (!url) return { kind: 'unknown' };
+  return { kind: isLocalUrl(url) ? 'local' : 'remote', url };
+}
 
 /** What all providers of one wallet session share. */
 export type Session = {
@@ -51,6 +79,11 @@ export type Session = {
   indexerWsUri: string;
   passphrase: string;
   proving: Proving;
+  /**
+   * The proof server in the wallet settings, if the wallet tells it
+   * (Configuration.proverServerUri, deprecated: many wallets do not give it).
+   */
+  walletProverUri?: string;
 };
 
 /** Reads the keys and the indexer of the connected wallet. */
@@ -69,6 +102,7 @@ export async function readSession(api: ConnectedAPI, passphrase: string, proving
     indexerWsUri: import.meta.env.VITE_INDEXER_WS_URI ?? config.indexerWsUri,
     passphrase,
     proving,
+    walletProverUri: config.proverServerUri || undefined,
   };
 }
 

@@ -115,7 +115,7 @@ function ConnectCard({ onConnected }: { onConnected: (s: Session) => void }) {
       </Field>
       <Field
         label="Proofs"
-        hint="The proof inputs include private data (the note, the depositor key). Use a proof server on your own computer, not a public one."
+        hint="The proof server gets the vault note and the depositor key. A party that has the note can see the vault and cancel it. With 'The wallet makes the proofs', the wallet sends them to the proof server in its own settings. Use a proof server on your own computer, not a public one."
       >
         <div className="flex flex-wrap gap-4 text-sm">
           <label className="flex items-center gap-2">
