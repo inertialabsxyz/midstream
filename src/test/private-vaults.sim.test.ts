@@ -20,7 +20,8 @@ import {
   nullifierOf,
 } from '../../contracts';
 import { simCoin } from './coins.js';
-import { callTime, failedSegmentsOf, transcriptHas } from '../private-vault-scan.js';
+import { type VaultCall, callTime, chainVaultOf, failedSegmentsOf, transcriptHas } from '../private-vault-scan.js';
+import { contractCoinCommitment } from '../coin-index.js';
 import { assertNotInPublicState, findInPublicState } from './privacy.js';
 import { Sim, expectRejects, shieldedOutputs, shieldedPaidByRecipient, shieldedSpent } from './sim.js';
 
@@ -674,6 +675,41 @@ describe('private vault (in memory)', () => {
       expect(() => failedSegmentsOf({ status: 'PARTIAL_SUCCESS', segments: null }, 'tx1')).toThrow('tx1: partial success');
       expect(() => failedSegmentsOf(undefined, 'tx1')).toThrow('unknown transaction result');
       expect(() => failedSegmentsOf({ status: '%future added value' })).toThrow('unknown transaction result');
+    });
+
+    it('the scan flags a vault that it cannot follow, and still follows the other vaults', async () => {
+      const sim = await deploy();
+      const bad = newNote();
+      await createVault(sim, bad);
+      // The claim spends the nullifier of `bad`, but the calls below do not have it.
+      await claimAt(sim, START + 200n);
+      const good = newNote();
+      await sealedCreate(sim, good);
+      const lost = newNote();
+      // A create call with one output: the coin of `note`, at mt_index `start`.
+      const createCall = (note: Note, start: number): VaultCall => ({
+        entryPoint: 'createVault',
+        txId: `create-${start}`,
+        identifiers: [`create-${start}`],
+        height: start,
+        tx: { guaranteedOffer: { outputs: [{ commitment: contractCoinCommitment(note.coin, sim.address) }] } },
+        raw: new Uint8Array(),
+        zswap: { start, end: start + 1 },
+        failedSegments: [],
+      });
+      const calls = [createCall(bad, 10), createCall(good, 20)];
+      const found = (note: Note) => ({ commitment: noteCommitment(note), note, role: 'payee' as const });
+      const [a, b, c] = [bad, good, lost].map((n) => chainVaultOf(sim.ledger(), calls, sim.address, found(n)));
+      // The nullifier is spent, but no claim or cancel has it: flagged, with the create in its history.
+      expect(a!.state).toMatchObject({ status: 'unreadable', reason: expect.stringContaining('no claim or cancel') });
+      expect(a!.state.history.map((e) => e.kind)).toEqual(['create']);
+      expect(a!.height).toBe(10);
+      // The other vault is followed as usual.
+      expect(b!.state.status).toBe('open');
+      expect(b!.firstCoinIndex).toBe(20n);
+      // No createVault call has the coin: flagged.
+      expect(c!.state).toMatchObject({ status: 'unreadable', reason: expect.stringContaining('No createVault') });
+      expect(c!.firstCoinIndex).toBe(-1n);
     });
 
     it('rejects a time at which nothing is due', () => {

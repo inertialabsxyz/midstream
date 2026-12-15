@@ -200,6 +200,7 @@ const STATUS: Record<Status, { label: string; tone: 'brand' | 'sky' | 'amber' | 
   ended: { label: 'Fully released', tone: 'amber' },
   complete: { label: 'Paid out', tone: 'emerald' },
   cancelled: { label: 'Stopped', tone: 'neutral' },
+  unreadable: { label: 'Cannot read', tone: 'rose' },
 };
 
 function roleText(v: VaultView): string {
@@ -214,6 +215,7 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
   const title = vaultTitle(v, labels);
   const task = useTask();
   const status = statusAt(v, now);
+  const unreadable = status === 'unreadable';
   const released = releasedNow(v, now);
   const due = dueNow(v, now);
   const claimed = v.claimed;
@@ -320,11 +322,17 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
               ? relative(v.start, now, 'Starts', 'Started')
               : relative(v.end, now, 'Ends', 'Ended')}
         </Row>
-        {!v.open && <Row label={v.role === 'depositor' ? 'Paid to the payee' : 'Paid to you'}>{money(claimed)}</Row>}
-        {!v.open && v.refunded > 0n && (
+        {!v.open && !unreadable && <Row label={v.role === 'depositor' ? 'Paid to the payee' : 'Paid to you'}>{money(claimed)}</Row>}
+        {!v.open && !unreadable && v.refunded > 0n && (
           <Row label={v.role === 'payee' ? 'Returned to the payer' : 'Returned to you'}>{money(v.refunded)}</Row>
         )}
       </dl>
+      {v.chain.state.status === 'unreadable' && (
+        <p className="text-sm text-rose-700">
+          The app found this vault, but cannot follow it on the chain, so the amounts are not known. Your other vaults
+          are not affected. Details: {v.chain.state.reason}
+        </p>
+      )}
       <div>
         <div className="flex gap-4">
           <button className="text-sm text-brand-text hover:underline" aria-expanded={showActivity} onClick={() => setShowActivity((x) => !x)}>

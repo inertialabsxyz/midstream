@@ -295,7 +295,13 @@ export type VaultEvent = {
 /** The state of a vault, followed from its first note. `history`: the claims and the cancel, in chain order. */
 export type VaultState =
   | { status: 'open'; note: Note; coinIndex: bigint; claims: number; history: VaultEvent[] }
-  | { status: 'complete' | 'cancelled'; closedBy: string; claims: number; history: VaultEvent[] };
+  | { status: 'complete' | 'cancelled'; closedBy: string; claims: number; history: VaultEvent[] }
+  /**
+   * The scan found the vault in the inbox, but could not follow it on the
+   * chain. `reason` tells why. The scan keeps the vault in the list, so that
+   * one bad vault does not stop the scan of the other vaults.
+   */
+  | { status: 'unreadable'; reason: string; claims: number; history: VaultEvent[] };
 
 const eventOf = (c: VaultCall, kind: VaultEvent['kind'], toPayee: bigint, toDepositor: bigint): VaultEvent => ({
   kind,
@@ -348,7 +354,11 @@ export function followVault(
   }
 }
 
-/** A vault that the chain scan found: the first note, and the current state. */
+/**
+ * A vault that the chain scan found: the first note, and the current state.
+ * If the scan found no createVault call for the note (state `unreadable`),
+ * `firstCoinIndex` is -1n, `txIdentifiers` is empty and `height` is 0.
+ */
 export type ChainVault = FoundVault & {
   firstCoinIndex: bigint;
   txIdentifiers: string[];
@@ -359,10 +369,47 @@ export type ChainVault = FoundVault & {
 };
 
 /**
+ * One vault of the scan: finds the createVault call of the first note `f`,
+ * and follows the vault to its current note. Does not throw: if it cannot
+ * follow the vault, it gives the state `unreadable` with the reason.
+ */
+export function chainVaultOf(
+  ledger: ReturnType<typeof privateVaultsLedger>,
+  calls: VaultCall[],
+  contractAddress: string,
+  f: FoundVault,
+): ChainVault {
+  const commitment = contractCoinCommitment(f.note.coin, contractAddress);
+  const call = calls.find((c) => c.entryPoint === 'createVault' && hasOutput(c.tx, commitment, c.failedSegments));
+  if (call === undefined) {
+    const reason = 'No createVault transaction has the coin of this note';
+    console.warn(`Vault scan: ${reason}`);
+    return { ...f, firstCoinIndex: -1n, txIdentifiers: [], height: 0, state: { status: 'unreadable', reason, claims: 0, history: [] } };
+  }
+  const created = eventOf(call, 'create', 0n, 0n);
+  let firstCoinIndex = -1n;
+  let state: VaultState;
+  try {
+    firstCoinIndex = coinIndexInTx(call.tx as never, call.zswap, f.note.coin, contractAddress, call.txId);
+    state = followVault(ledger, calls, contractAddress, { note: f.note, coinIndex: firstCoinIndex });
+    state.history.unshift(created);
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : String(e);
+    console.warn(`Vault scan: cannot follow the vault made in ${call.txId}: ${reason}`);
+    state = { status: 'unreadable', reason, claims: 0, history: [created] };
+  }
+  return { ...f, firstCoinIndex, txIdentifiers: call.identifiers, height: call.height, timeMs: call.timeMs, state };
+}
+
+/**
  * Finds the vaults of the party `id` from the chain only, and follows each to
  * its current note. Ignores an inbox entry that does not decrypt or verify,
  * that does not have both keys of the party in one role, or that is a payee
  * vault of a token that the party does not accept (see scanInbox).
+ *
+ * If the scan cannot follow one vault (no createVault call, or the chain does
+ * not agree with the calculated notes), it gives that vault the state
+ * `unreadable` and continues with the next vault. One vault does not make it throw.
  */
 export async function findVaultsOnChain(
   publicDataProvider: PublicDataProvider,
@@ -376,15 +423,5 @@ export async function findVaultsOnChain(
   const found = scanInbox(ledger, id, contractAddress);
   if (found.length === 0) return [];
   const calls = await vaultCalls(indexerWs, contractAddress);
-  const out: ChainVault[] = [];
-  for (const f of found) {
-    const commitment = contractCoinCommitment(f.note.coin, contractAddress);
-    const call = calls.find((c) => c.entryPoint === 'createVault' && hasOutput(c.tx, commitment, c.failedSegments));
-    if (call === undefined) throw new Error('No createVault transaction has the coin of a found note');
-    const firstCoinIndex = coinIndexInTx(call.tx as never, call.zswap, f.note.coin, contractAddress, call.txId);
-    const state = followVault(ledger, calls, contractAddress, { note: f.note, coinIndex: firstCoinIndex });
-    state.history.unshift(eventOf(call, 'create', 0n, 0n));
-    out.push({ ...f, firstCoinIndex, txIdentifiers: call.identifiers, height: call.height, timeMs: call.timeMs, state });
-  }
-  return out;
+  return found.map((f) => chainVaultOf(ledger, calls, contractAddress, f));
 }

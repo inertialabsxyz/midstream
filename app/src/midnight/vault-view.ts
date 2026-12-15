@@ -12,7 +12,7 @@ import { bytesToHex } from './common';
 import type { Labels } from './vault-labels';
 
 export type Role = 'payee' | 'depositor' | 'both';
-export type Status = 'scheduled' | 'active' | 'ended' | 'complete' | 'cancelled';
+export type Status = 'scheduled' | 'active' | 'ended' | 'complete' | 'cancelled' | 'unreadable';
 
 export type VaultView = {
   /** The commitment of the first note (hex). Stable for the life of the vault. */
@@ -83,6 +83,7 @@ export const vaultTitle = (v: VaultView, labels: Labels): string | undefined => 
 export const nowClock = (): bigint => BigInt(Math.floor(Date.now() / 1000));
 
 export function statusAt(v: VaultView, now: bigint): Status {
+  if (v.chain.state.status === 'unreadable') return 'unreadable';
   if (v.chain.state.status === 'cancelled') return 'cancelled';
   if (v.chain.state.status === 'complete') return 'complete';
   if (now < v.start) return 'scheduled';
