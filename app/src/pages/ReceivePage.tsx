@@ -94,7 +94,8 @@ export function ReceivePage() {
           Send it in a message or an email. It is safe to share: nobody can take your tokens with it.
         </HowTo>
         <HowTo n={2} title="The payer makes a private vault">
-          The vault shows in Private vaults when the payer has made it. Only you and the payer can see the amount and the dates.
+          The vault shows in Private vaults when the payer has made it. Only you and the payer can see the amount and the dates. The payer can stop the vault at any time: then you keep
+          what is released, and the payer gets back the rest.
         </HowTo>
         <HowTo n={3} title="Take your tokens" last>
           The tokens release a little at a time. Take what is released whenever you like. They go to your wallet as shielded tokens.

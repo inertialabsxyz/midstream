@@ -223,6 +223,8 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
   const money = (x: bigint) => fmtWithSymbol(v.colorHex, x);
   const pct = (x: bigint) => (v.total === 0n ? 0 : Number((x * 10_000n) / v.total) / 100);
   const isPayee = v.role !== 'depositor';
+  // Only a payee who is not also the payer needs the stop warning.
+  const payeeOnly = v.role === 'payee';
   const blocked = (c: 'claim' | 'cancel') => missingZswapKey(session, v.chain, c);
 
   const doClaim = () =>
@@ -264,10 +266,16 @@ function VaultCard({ v, now }: { v: VaultView; now: bigint }) {
       </div>
 
       <div>
-        <p className="text-2xl font-semibold tracking-tight">{fmt(v.colorHex, v.total)}</p>
+        <p className="text-2xl font-semibold tracking-tight">
+          {payeeOnly && v.open && <span className="mr-1.5 text-base font-normal text-moss-600">Up to</span>}
+          {fmt(v.colorHex, v.total)}
+        </p>
         <p className="text-sm text-moss-600">
           <Token colorHex={v.colorHex} /> · {rateText(v.colorHex, v.total, v.start, v.end)}
         </p>
+        {payeeOnly && v.open && (
+          <p className="mt-2 text-sm text-moss-600">The payer can stop this vault at any time. You keep what is released.</p>
+        )}
       </div>
 
       {v.open && (
