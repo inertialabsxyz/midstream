@@ -99,7 +99,7 @@ describe('privacy helpers', () => {
     const sim = await deployVaults();
     const payee = { bytes: bytes32() };
     const refund = { bytes: bytes32() };
-    const out = await sim.at(1_800_000_000n).call('createVault', payee, refund, 10n, 1_800_000_100n, 1_800_001_100n);
+    const out = await sim.at(1_800_000_000n).call('createVault', payee, refund, 1_000_000n, 1_800_000_100n, 1_800_001_100n);
 
     expect(findInPublicState(out.ledger, payee.bytes)).toBe('vaults[0].value.payee.bytes');
     expect(() => assertNotInPublicState(out.ledger, { payee: payee.bytes })).toThrow(/payee found in public state/);
@@ -113,7 +113,7 @@ describe('privacy helpers', () => {
 
   it('does not find a value that is not in public state', async () => {
     const sim = await deployVaults();
-    const out = await sim.at(1_800_000_000n).call('createVault', { bytes: bytes32() }, { bytes: bytes32() }, 10n, 1_800_000_100n, 1_800_001_100n);
+    const out = await sim.at(1_800_000_000n).call('createVault', { bytes: bytes32() }, { bytes: bytes32() }, 1_000_000n, 1_800_000_100n, 1_800_001_100n);
 
     expect(collectPublicBytes(out.ledger).length).toBeGreaterThan(0);
     expect(findInPublicState(out.ledger, bytes32())).toBeNull();

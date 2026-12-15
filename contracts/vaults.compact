@@ -28,23 +28,39 @@ pragma language_version >= 0.23;
 
 import CompactStandardLibrary;
 
+// The id of a vault. Each createVault gets the next value of nextVaultId.
+export type VaultId = Uint<64>;
+// An amount of NIGHT, in STAR (1 NIGHT = 10^6 STAR).
+export type Star = Uint<64>;
+// A time, in seconds since the Unix epoch.
+export type UnixSeconds = Uint<64>;
+// The public key of the depositor for one vault (see depositorKey). It is a
+// hash, not an address. No funds go to it, and it does not identify a wallet.
+// A UserAddress is a different thing: an unshielded address that can receive
+// NIGHT. Thus the payee and the refund address use UserAddress.
+export type DepositorKey = Bytes<32>;
+
 export struct Vault {
-  // Hash of the secret key of the depositor, specific to this vault.
-  depositor: Bytes<32>;
+  // The proof that the caller is the depositor. Only cancel uses it.
+  depositor: DepositorKey;
   // The address that gets the released funds.
   payee: UserAddress;
   // The address that gets the unreleased funds if the depositor cancels.
   refundTo: UserAddress;
-  // The total amount of NIGHT in the vault, in STAR.
-  total: Uint<64>;
+  // The total amount of NIGHT in the vault.
+  total: Star;
   // The amount that the payee got before now.
-  claimed: Uint<64>;
-  // The release period, in seconds since the Unix epoch.
-  start: Uint<64>;
-  end: Uint<64>;
+  claimed: Star;
+  // The release period.
+  start: UnixSeconds;
+  end: UnixSeconds;
 }
 
-export ledger vaults: Map<Uint<64>, Vault>;
+// The id is the key. Each createVault makes a new vault with a new id, also
+// when all of its arguments are the same as those of an earlier vault: each
+// call locks its own NIGHT. The ledger accepts a given transaction one time
+// only, thus a repeated submission of one transaction cannot make two vaults.
+export ledger vaults: Map<VaultId, Vault>;
 export ledger nextVaultId: Counter;
 
 // The secret key of the caller. It stays on the device of the caller.
@@ -56,7 +72,7 @@ witness divide(numerator: Uint<128>, denominator: Uint<64>): [Uint<64>, Uint<64>
 
 // The public key of the depositor for one vault. The vault id is in the hash,
 // so two vaults of the same depositor do not show the same key.
-export pure circuit depositorKey(vaultId: Uint<64>, sk: Bytes<32>): Bytes<32> {
+export pure circuit depositorKey(vaultId: VaultId, sk: Bytes<32>): DepositorKey {
   return persistentHash<Vector<3, Bytes<32>>>([
     pad(32, "escrow:vault:depositor"),
     vaultId as Field as Bytes<32>,
@@ -64,24 +80,30 @@ export pure circuit depositorKey(vaultId: Uint<64>, sk: Bytes<32>): Bytes<32> {
   ]);
 }
 
-// The amount released at time t: total * (t - start) / (end - start),
-// rounded down. Before start it is 0. After end it is total.
-circuit releasedAt(v: Vault, t: Uint<64>): Uint<64> {
-  if (t <= v.start) {
+// The amount released at the time `now`:
+//   total * (now - start) / (end - start), rounded down.
+// The released amount is 0 when `now` is at or before start. It is total
+// when `now` is at or after end.
+circuit releasedAt(vault: Vault, now: UnixSeconds): Star {
+  if (now <= vault.start) {
     return 0;
   }
-  if (t >= v.end) {
-    return v.total;
+  if (now >= vault.end) {
+    return vault.total;
   }
-  const elapsed = (t - v.start) as Uint<64>;
-  const duration = (v.end - v.start) as Uint<64>;
-  const numerator = v.total * elapsed;
-  const [q, r] = divide(numerator as Uint<128>, duration);
-  // The witness can give any values. These checks make sure that q is the
-  // correct quotient: numerator = q * duration + r, with r < duration.
-  assert(r < duration, "Incorrect division");
-  assert(q * duration + r == numerator, "Incorrect division");
-  return q;
+  // Here start < now < end. Thus elapsed is 1 or more, and duration is 2 or
+  // more. The divisor cannot be 0. createVault also makes sure that end is
+  // after start.
+  const elapsed = (now - vault.start) as Uint<64>;
+  const duration = (vault.end - vault.start) as Uint<64>;
+  const numerator = vault.total * elapsed;
+  const [quotient, remainder] = divide(numerator as Uint<128>, duration);
+  // The witness can give any values. These checks make sure that the quotient
+  // is correct: numerator = quotient * duration + remainder, with
+  // remainder < duration.
+  assert(remainder < duration, "Incorrect division");
+  assert(quotient * duration + remainder == numerator, "Incorrect division");
+  return quotient;
 }
 
 // The largest permitted time between `now` and the block time, in seconds.
@@ -91,29 +113,61 @@ export pure circuit maxNowDelay(): Uint<64> {
   return 600;
 }
 
+// The smallest permitted total of a vault: 1 NIGHT. A smaller vault is dust,
+// and it uses a ledger entry for an amount that has almost no value.
+export pure circuit minVaultTotal(): Star {
+  return 1000000;
+}
+
+// The largest permitted time from the block time to the end of a vault:
+// 10 years of 365 days. This rejects an incorrect end time, for example a time
+// in milliseconds in place of seconds, which would lock the NIGHT for ever.
+export pure circuit maxVaultLength(): Uint<64> {
+  return 315360000;
+}
+
 // Makes sure that `now` is not after the block time, and not more than
-// maxNowDelay() seconds before it.
-circuit checkNow(now: Uint<64>): [] {
+// maxNowDelay() seconds before it. This is the gate for each `now` argument.
+circuit checkNow(now: UnixSeconds): [] {
   assert(blockTimeGte(now), "The time is in the future");
   assert(blockTimeLt((now + maxNowDelay()) as Uint<64>), "The time is too old");
 }
 
-circuit payNight(amount: Uint<64>, to: UserAddress): [] {
+// Sends NIGHT from the contract. The callers send only an amount that is more
+// than 0. There is no larger minimum here: the last claim and a cancel must
+// send all that remains, also when it is a small amount. A larger minimum
+// would lock that remainder in the contract.
+circuit payNight(amount: Star, to: UserAddress): [] {
+  assert(amount > 0, "The payout must be greater than zero");
   sendUnshielded(nativeToken(), amount as Uint<128>, right<ContractAddress, UserAddress>(to));
 }
 
+// Takes `amount` of NIGHT from the caller and makes a vault. Returns the id of
+// the new vault.
+//
+// The gates:
+//   amount  minVaultTotal() or more.
+//   end     after start, and not more than maxVaultLength() after the block
+//           time.
+//   start   before end. A start in the past is permitted: then a part of the
+//           amount is released immediately. Only the depositor loses by this.
 export circuit createVault(
   payee: UserAddress,
   refundTo: UserAddress,
-  amount: Uint<64>,
-  start: Uint<64>,
-  end: Uint<64>
-): Uint<64> {
+  amount: Star,
+  start: UnixSeconds,
+  end: UnixSeconds
+): VaultId {
   const total = disclose(amount);
-  const s = disclose(start);
-  const e = disclose(end);
-  assert(total > 0, "The amount must be greater than zero");
-  assert(e > s, "The end time must be after the start time");
+  const startTime = disclose(start);
+  const endTime = disclose(end);
+  assert(total >= minVaultTotal(), "The amount must be 1 NIGHT or more");
+  assert(endTime > startTime, "The end time must be after the start time");
+  // endTime <= block time + maxVaultLength(). The test is in this form because
+  // a circuit can only compare the block time with a value.
+  if (endTime > maxVaultLength()) {
+    assert(blockTimeGte((endTime - maxVaultLength()) as Uint<64>), "The end time is too far in the future");
+  }
 
   const id = nextVaultId.read();
   nextVaultId.increment(1);
@@ -126,50 +180,55 @@ export circuit createVault(
     refundTo: disclose(refundTo),
     total: total,
     claimed: 0,
-    start: s,
-    end: e
+    start: startTime,
+    end: endTime
   });
   return id;
 }
 
-export circuit claim(vaultId: Uint<64>, now: Uint<64>): Uint<64> {
+// Pays the payee the amount that is due at `now`. Returns that amount.
+// checkNow is the gate for `now`.
+export circuit claim(vaultId: VaultId, now: UnixSeconds): Star {
   const id = disclose(vaultId);
-  const t = disclose(now);
+  const time = disclose(now);
+  checkNow(time);
   assert(vaults.member(id), "No such vault");
-  checkNow(t);
 
-  const v = vaults.lookup(id);
-  const released = disclose(releasedAt(v, t));
-  assert(released > v.claimed, "Nothing is due");
-  const due = (released - v.claimed) as Uint<64>;
+  const vault = vaults.lookup(id);
+  const released = disclose(releasedAt(vault, time));
+  assert(released > vault.claimed, "Nothing is due");
+  const due = (released - vault.claimed) as Uint<64>;
 
-  payNight(due, v.payee);
-  if (released == v.total) {
+  payNight(due, vault.payee);
+  if (released == vault.total) {
     vaults.remove(id);
   } else {
-    vaults.insert(id, Vault { ...v, claimed: released });
+    vaults.insert(id, Vault { ...vault, claimed: released });
   }
   return due;
 }
 
-export circuit cancel(vaultId: Uint<64>, now: Uint<64>): [] {
+// Pays the payee the amount that is due at `now`, refunds the remainder, and
+// deletes the vault. Only the depositor can cancel. checkNow is the gate for
+// `now`.
+export circuit cancel(vaultId: VaultId, now: UnixSeconds): [] {
   const id = disclose(vaultId);
-  const t = disclose(now);
+  const time = disclose(now);
+  checkNow(time);
   assert(vaults.member(id), "No such vault");
-  checkNow(t);
 
-  const v = vaults.lookup(id);
-  assert(disclose(depositorKey(id, localSecretKey())) == v.depositor, "Only the depositor can cancel");
+  const vault = vaults.lookup(id);
+  assert(disclose(depositorKey(id, localSecretKey())) == vault.depositor, "Only the depositor can cancel");
 
-  const released = disclose(releasedAt(v, t));
-  const due = (released - v.claimed) as Uint<64>;
-  const refund = (v.total - released) as Uint<64>;
+  const released = disclose(releasedAt(vault, time));
+  const due = (released - vault.claimed) as Uint<64>;
+  const refund = (vault.total - released) as Uint<64>;
 
   if (due > 0) {
-    payNight(due, v.payee);
+    payNight(due, vault.payee);
   }
   if (refund > 0) {
-    payNight(refund, v.refundTo);
+    payNight(refund, vault.refundTo);
   }
   vaults.remove(id);
 }

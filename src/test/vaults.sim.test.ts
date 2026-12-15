@@ -22,10 +22,13 @@ const PAYEE = userAddress();
 const REFUND = userAddress();
 
 // The release period: 1000 seconds, so 1 second releases 0.1% of the total.
+// The total is the minimum (1 NIGHT = 10^6 STAR), so 1 second releases 1000
+// STAR. `star(n)` is the amount that n seconds release.
 const T0 = 1_800_000_000n;
 const START = T0 + 100n;
 const END = START + 1000n;
-const TOTAL = 1000n;
+const TOTAL = 1_000_000n;
+const star = (seconds: bigint) => seconds * 1000n;
 const MAX_DELAY = pureCircuits.maxNowDelay();
 
 const deploy = (w = witnesses) =>
@@ -77,9 +80,31 @@ describe('timed vault (in memory)', () => {
       expect(d0).not.toEqual(d1);
     });
 
-    it('rejects an amount of zero', async () => {
+    it('rejects an amount below minVaultTotal(), and accepts the minimum', async () => {
+      expect(pureCircuits.minVaultTotal()).toBe(TOTAL);
       const sim = await deploy();
-      await expectRejects(() => createVault(sim, 0n), 'The amount must be greater than zero');
+      await expectRejects(() => createVault(sim, 0n), 'The amount must be 1 NIGHT or more');
+      await expectRejects(() => createVault(sim, TOTAL - 1n), 'The amount must be 1 NIGHT or more');
+      expect(await createVault(sim, TOTAL)).toBe(0n);
+    });
+
+    it('rejects an end time more than maxVaultLength() after the block time, and accepts that end time', async () => {
+      const MAX_LENGTH = pureCircuits.maxVaultLength();
+      expect(MAX_LENGTH).toBe(10n * 365n * 24n * 3600n);
+      const sim = await deploy();
+      await expectRejects(() => createVault(sim, TOTAL, START, T0 + MAX_LENGTH + 1n), 'The end time is too far in the future');
+      expect(await createVault(sim, TOTAL, START, T0 + MAX_LENGTH)).toBe(0n);
+    });
+
+    it('rejects an end time in milliseconds', async () => {
+      const sim = await deploy();
+      await expectRejects(() => createVault(sim, TOTAL, START, END * 1000n), 'The end time is too far in the future');
+    });
+
+    it('accepts a start time in the past', async () => {
+      const sim = await deploy();
+      const id = await createVault(sim, TOTAL, T0 - 500n, T0 + 500n);
+      expect((await claimAt(sim, id, T0)).result).toBe(TOTAL / 2n);
     });
 
     it('rejects an end time that is not after the start time', async () => {
@@ -101,9 +126,9 @@ describe('timed vault (in memory)', () => {
       const id = await createVault(sim);
       const out = await claimAt(sim, id, START + 250n);
 
-      expect(out.result).toBe(250n);
-      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 250n });
-      expect(out.ledger.vaults.lookup(id).claimed).toBe(250n);
+      expect(out.result).toBe(star(250n));
+      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: star(250n) });
+      expect(out.ledger.vaults.lookup(id).claimed).toBe(star(250n));
     });
 
     it('pays only the new amount on a second claim', async () => {
@@ -112,8 +137,8 @@ describe('timed vault (in memory)', () => {
       await claimAt(sim, id, START + 250n);
       const out = await claimAt(sim, id, START + 600n);
 
-      expect(out.result).toBe(350n);
-      expect(out.ledger.vaults.lookup(id).claimed).toBe(600n);
+      expect(out.result).toBe(star(350n));
+      expect(out.ledger.vaults.lookup(id).claimed).toBe(star(600n));
     });
 
     it('rejects a second claim when nothing more is due', async () => {
@@ -129,16 +154,16 @@ describe('timed vault (in memory)', () => {
       await claimAt(sim, id, START + 250n);
       const out = await claimAt(sim, id, END + 5000n);
 
-      expect(out.result).toBe(750n);
+      expect(out.result).toBe(star(750n));
       expect(out.ledger.vaults.member(id)).toBe(false);
     });
 
     it('rounds down, and pays all of the total at the end', async () => {
       const sim = await deploy();
-      const id = await createVault(sim, 10n, START, START + 3n);
-      expect((await claimAt(sim, id, START + 1n)).result).toBe(3n); // 10 * 1/3 = 3.33
-      expect((await claimAt(sim, id, START + 2n)).result).toBe(3n); // 10 * 2/3 = 6.67, minus 3
-      expect((await claimAt(sim, id, START + 3n)).result).toBe(4n); // 10, minus 6
+      const id = await createVault(sim, TOTAL, START, START + 3n);
+      expect((await claimAt(sim, id, START + 1n)).result).toBe(333_333n); // 10^6 * 1/3 = 333333.33
+      expect((await claimAt(sim, id, START + 2n)).result).toBe(333_333n); // 10^6 * 2/3 = 666666.67, minus 333333
+      expect((await claimAt(sim, id, START + 3n)).result).toBe(333_334n); // 10^6, minus 666666
     });
 
     it('lets any user start a claim, and still pays only the payee', async () => {
@@ -146,7 +171,7 @@ describe('timed vault (in memory)', () => {
       const id = await createVault(sim);
       sim.privateState = createVaultsPrivateState(bytes32());
       const out = await claimAt(sim, id, START + 500n);
-      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 500n });
+      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: star(500n) });
     });
 
     it('rejects a time after the block time', async () => {
@@ -162,7 +187,7 @@ describe('timed vault (in memory)', () => {
       const block = START + 900n;
       await expectRejects(() => sim.at(block).call('claim', id, block - MAX_DELAY), 'The time is too old');
       const out = await sim.at(block).call('claim', id, block - MAX_DELAY + 1n);
-      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 301n });
+      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: star(301n) });
     });
 
     it('rejects a vault that does not exist', async () => {
@@ -199,7 +224,7 @@ describe('timed vault (in memory)', () => {
       const id = await createVault(sim);
       const out = await cancelAt(sim, id, START + 400n);
 
-      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 400n, [hex(REFUND)]: 600n });
+      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: star(400n), [hex(REFUND)]: star(600n) });
       expect(out.ledger.vaults.member(id)).toBe(false);
     });
 
@@ -209,7 +234,7 @@ describe('timed vault (in memory)', () => {
       await claimAt(sim, id, START + 250n);
       const out = await cancelAt(sim, id, START + 400n);
 
-      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 150n, [hex(REFUND)]: 600n });
+      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: star(150n), [hex(REFUND)]: star(600n) });
     });
 
     it('after the end time, pays all that remains to the payee', async () => {
@@ -217,7 +242,7 @@ describe('timed vault (in memory)', () => {
       const id = await createVault(sim);
       await claimAt(sim, id, START + 250n);
       const out = await cancelAt(sim, id, END + 1n);
-      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 750n });
+      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: star(750n) });
     });
 
     it('rejects a caller that does not have the depositor key', async () => {
@@ -232,15 +257,15 @@ describe('timed vault (in memory)', () => {
       const sim = await deploy();
       const payee2 = userAddress();
       const first = await createVault(sim);
-      const second = (await sim.at(T0).call('createVault', payee2, REFUND, 500n, START, END)).result;
+      const second = (await sim.at(T0).call('createVault', payee2, REFUND, 2n * TOTAL, START, END)).result;
 
       const out = await cancelAt(sim, first, START + 400n);
-      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 400n, [hex(REFUND)]: 600n });
+      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: star(400n), [hex(REFUND)]: star(600n) });
       expect(out.ledger.vaults.member(first)).toBe(false);
 
       const v2 = out.ledger.vaults.lookup(second);
       expect(v2.payee.bytes).toEqual(payee2.bytes);
-      expect((await claimAt(sim, second, START + 400n)).result).toBe(200n);
+      expect((await claimAt(sim, second, START + 400n)).result).toBe(star(800n)); // 2 NIGHT * 400/1000
       await cancelAt(sim, second, START + 500n);
       expect(sim.ledger().vaults.isEmpty()).toBe(true);
     });
@@ -272,7 +297,7 @@ describe('timed vault (in memory)', () => {
       await expectRejects(() => sim.at(block).call('cancel', id, block - MAX_DELAY), 'The time is too old');
       expect(sim.ledger().vaults.member(id)).toBe(true);
       const out = await sim.at(block).call('cancel', id, block - MAX_DELAY + 1n);
-      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 301n, [hex(REFUND)]: 699n });
+      expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: star(301n), [hex(REFUND)]: star(699n) });
     });
   });
 });
@@ -308,7 +333,7 @@ describe('depositor key and private store (LP-06)', () => {
     // The key from the root (recovered from the backup) can.
     sim.privateState = createVaultsPrivateState(vaultsSecretKeyFrom(root));
     const out = await cancelAt(sim, id, START + 250n);
-    expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: 250n, [hex(REFUND)]: 750n });
+    expect(paidByAddress(out.effects)).toEqual({ [hex(PAYEE)]: star(250n), [hex(REFUND)]: star(750n) });
   });
 
   it('ephemeralStore gives a new name and a strong random password each time', () => {

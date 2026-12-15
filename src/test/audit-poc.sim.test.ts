@@ -32,6 +32,8 @@ const T0 = 1_800_000_000n;
 const START = T0 + 100n;
 const END = START + 1000n;
 const TOTAL = 1000n;
+// The NIGHT vault total: the minimum, 1 NIGHT (10^6 STAR).
+const NIGHT_TOTAL = 1_000_000n;
 
 const deployPrivate = () =>
   Sim.deploy({
@@ -79,7 +81,7 @@ describe('AUDIT-01 (fixed): a cancel with an old `now` cannot take what is due t
     const payee = { bytes: bytes32() };
     const refund = { bytes: bytes32() };
     const sim = await Sim.deploy({ contract: new Contract(witnesses), ledger, privateState: createVaultsPrivateState(bytes32()) });
-    const id = (await sim.at(T0).call('createVault', payee, refund, TOTAL, START, END)).result;
+    const id = (await sim.at(T0).call('createVault', payee, refund, NIGHT_TOTAL, START, END)).result;
     return { sim: sim.at(BLOCK), id, payee, refund };
   };
 
@@ -109,7 +111,7 @@ describe('AUDIT-01 (fixed): a cancel with an old `now` cannot take what is due t
     await expectRejects(() => v.sim.call('cancel', v.id, BLOCK - 600n), 'The time is too old');
     v = await nightVault();
     const out = await v.sim.call('cancel', v.id, BLOCK - 599n);
-    expect(paidByAddress(out.effects)).toEqual({ [hex(v.payee.bytes)]: 301n, [hex(v.refund.bytes)]: 699n });
+    expect(paidByAddress(out.effects)).toEqual({ [hex(v.payee.bytes)]: 301_000n, [hex(v.refund.bytes)]: 699_000n });
   });
 });
 
@@ -228,10 +230,10 @@ describe('AUDIT-06 (fixed): the NIGHT vault depositor key is recoverable', () =>
     const payee = { bytes: bytes32() };
     const refund = { bytes: bytes32() };
     const sim = await Sim.deploy({ contract: new Contract(witnesses), ledger, privateState: createVaultsPrivateState(vaultsSecretKeyFrom(root)) });
-    const id = (await sim.at(T0).call('createVault', payee, refund, TOTAL, START, END)).result;
+    const id = (await sim.at(T0).call('createVault', payee, refund, NIGHT_TOTAL, START, END)).result;
     sim.privateState = createVaultsPrivateState(vaultsSecretKeyFrom(root)); // a new store, from the backup
     const out = await sim.at(START + 100n).call('cancel', id, START + 100n);
-    expect(paidByAddress(out.effects)).toEqual({ [hex(payee.bytes)]: 100n, [hex(refund.bytes)]: 900n });
+    expect(paidByAddress(out.effects)).toEqual({ [hex(payee.bytes)]: 100_000n, [hex(refund.bytes)]: 900_000n });
   });
 
   it('createVaultsPrivateState has no random default key', () => {

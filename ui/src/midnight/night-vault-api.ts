@@ -95,8 +95,11 @@ export async function createVault(
   v: { payee: { bytes: Uint8Array }; refundTo: { bytes: Uint8Array }; amount: bigint; start: bigint; end: bigint },
   progress: Progress,
 ): Promise<{ id: bigint; txId: string }> {
-  if (v.amount <= 0n) throw new Error('The amount must be greater than zero');
+  // The same gates as createVault in contracts/vaults.compact. Here they stop
+  // a call that would fail, before the proof starts.
+  if (v.amount < pureCircuits.minVaultTotal()) throw new Error('The amount must be 1 NIGHT or more');
   if (v.end <= v.start) throw new Error('The end time must be after the start time');
+  if (v.end > nowSeconds() + pureCircuits.maxVaultLength()) throw new Error('The end time is too far in the future (10 years at most)');
   const res = await callWithRetry(() => call(providers, address, 'createVault', [v.payee, v.refundTo, v.amount, v.start, v.end]), progress);
   return { id: res.private.result as bigint, txId: res.public.txId };
 }
