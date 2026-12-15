@@ -50,7 +50,19 @@ export function noteKeySalt(coinPublicKey: Uint8Array): Uint8Array {
  * the passphrase first.
  */
 export async function noteKeyFromPassphrase(passphrase: string, coinPublicKey: Uint8Array): Promise<EncryptionKeys> {
-  if (passphrase.length === 0) throw new Error('The passphrase is empty');
-  const stretched = await argon2idAsync(enc.encode(passphrase.normalize('NFKC')), noteKeySalt(coinPublicKey), NOTE_KEY_KDF);
-  return encryptionKeysFromSecret(hkdf(sha256, stretched, undefined, INFO, 32));
+  return noteKeyFromStretched(await stretchPassphrase(passphrase, coinPublicKey));
 }
+
+/**
+ * The Argon2id output for this passphrase and account (1 to 2 s in a
+ * browser). Other secrets come from it with HKDF and a different `info`, so
+ * the app runs Argon2id one time and then forgets the passphrase.
+ */
+export async function stretchPassphrase(passphrase: string, coinPublicKey: Uint8Array): Promise<Uint8Array> {
+  if (passphrase.length === 0) throw new Error('The passphrase is empty');
+  return argon2idAsync(enc.encode(passphrase.normalize('NFKC')), noteKeySalt(coinPublicKey), NOTE_KEY_KDF);
+}
+
+/** The note key from the output of stretchPassphrase. */
+export const noteKeyFromStretched = (stretched: Uint8Array): EncryptionKeys =>
+  encryptionKeysFromSecret(hkdf(sha256, stretched, undefined, INFO, 32));

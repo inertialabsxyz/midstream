@@ -9,7 +9,8 @@ import { useTask } from '../components/task';
 import { Button, Card, Field, Input, Modal, Notice, PageTitle, Row, TextArea } from '../components/ui';
 import { contractStateData } from '../midnight/common';
 import { addNoteKeys, backupText, parseBackup } from '../midnight/note-key';
-import { DEFAULT_PROOF_SERVER_URL, isLocalUrl, type ProvingMode } from '../midnight/providers';
+import { DEFAULT_PROOF_SERVER_URL, type ProvingMode } from '../midnight/providers';
+import { connectAllowed } from '../midnight/csp';
 import { ProofDestinationNotice } from '../components/ProofDestination';
 import { contractEditable, normalizeContractAddress, parseTokenColors } from '../midnight/settings';
 import { networkLabel } from '../midnight/wallet';
@@ -292,6 +293,8 @@ function ProofSettings() {
   const [mode, setMode] = useState<ProvingMode>(session.proving.mode);
   const [url, setUrl] = useState(session.proving.proofServerUrl || DEFAULT_PROOF_SERVER_URL);
   const changed = mode !== session.proving.mode || (mode === 'local' && url !== session.proving.proofServerUrl);
+  // The Content-Security-Policy blocks other hosts (csp.ts).
+  const blocked = mode === 'local' && url.trim() !== '' && !connectAllowed(url);
   return (
     <Section
       title="Private proofs"
@@ -327,11 +330,14 @@ function ProofSettings() {
           <Input value={url} onChange={(e) => setUrl(e.target.value)} />
         </Field>
       )}
-      {mode === 'local' && url.trim() !== '' && !isLocalUrl(url) && (
-        <Notice kind="warn">This address is not on your computer. That server gets your vault notes.</Notice>
+      {blocked && (
+        <Notice kind="warn">
+          This site can send proofs only to a proof server on your computer: use localhost or 127.0.0.1. For a different server,
+          choose "My wallet makes the proofs".
+        </Notice>
       )}
       {!changed && <ProofDestinationNotice />}
-      <Button disabled={!changed} onClick={() => setProving({ mode, proofServerUrl: url })}>
+      <Button disabled={!changed || blocked} onClick={() => setProving({ mode, proofServerUrl: url })}>
         Save
       </Button>
     </Section>

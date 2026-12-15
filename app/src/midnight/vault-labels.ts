@@ -18,7 +18,7 @@ export type Labels = Readonly<Record<string, string>>;
 
 type Stored = { labels: Record<string, string> };
 
-const store = (s: Session) => openPrivateState<string, Stored>(s.coinPublicKey, s.passphrase).forContract(RESERVED_ADDRESS);
+const store = (s: Session) => openPrivateState<string, Stored>(s.coinPublicKey, s.storePassword).forContract(RESERVED_ADDRESS);
 
 /** The labels of this wallet account in this browser. */
 export async function loadLabels(s: Session): Promise<Labels> {

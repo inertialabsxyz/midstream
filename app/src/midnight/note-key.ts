@@ -11,7 +11,6 @@
 // of this browser. The app scans with all keys, so the vaults of an old key
 // still show. A backup file holds all keys.
 import { encryptionKeysFromSecret, type EncryptionKeys } from '../../../contracts/private-vaults-delivery.js';
-import { noteKeyFromPassphrase } from '../../../contracts/note-key-passphrase.js';
 import { bytesToHex, hexToBytes } from './common';
 import { RESERVED_ADDRESS, openPrivateState } from './private-state';
 import type { Session } from './providers';
@@ -31,7 +30,7 @@ export type NoteKeys = {
 
 type Stored = { secretKeyHex: string } | { secretKeysHex: string[] };
 
-const store = (s: Session) => openPrivateState<string, Stored>(s.coinPublicKey, s.passphrase).forContract(RESERVED_ADDRESS);
+const store = (s: Session) => openPrivateState<string, Stored>(s.coinPublicKey, s.storePassword).forContract(RESERVED_ADDRESS);
 
 const same = (a: EncryptionKeys, b: EncryptionKeys) => bytesToHex(a.publicKey) === bytesToHex(b.publicKey);
 
@@ -42,9 +41,8 @@ const others = (main: EncryptionKeys, keys: EncryptionKeys[]): EncryptionKeys[] 
 /** All keys, the main key first. */
 export const allKeys = (k: NoteKeys): EncryptionKeys[] => [k.main, ...k.extra];
 
-/** Makes the main key from the passphrase (1 to 2 s), and reads the extra keys of this browser. */
-export async function loadNoteKeys(s: Session): Promise<NoteKeys> {
-  const main = await noteKeyFromPassphrase(s.passphrase, hexToBytes(s.coinPublicKey));
+/** Reads the extra keys of this browser. `main`: the key from the passphrase (noteKeyFromStretched). */
+export async function loadNoteKeys(s: Session, main: EncryptionKeys): Promise<NoteKeys> {
   const st = store(s);
   const legacy = await st.get(LEGACY_KEY_ID);
   const saved = await st.get(EXTRA_KEYS_ID);

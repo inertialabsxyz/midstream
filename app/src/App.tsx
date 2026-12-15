@@ -13,7 +13,9 @@ import { useTask } from './components/task';
 import { shortKey } from './components/format';
 import { loadNoteKeys, type NoteKeys } from './midnight/note-key';
 import { readPayLink, shortAddress } from './midnight/pay-link';
-import { checkPassphrase, unlockPrivateState } from './midnight/private-state';
+import { checkPassphrase, storePasswordFromStretched, unlockPrivateState } from './midnight/private-state';
+import { noteKeyFromStretched, stretchPassphrase } from '../../contracts/note-key-passphrase.js';
+import { hexToBytes } from './midnight/common';
 import { DEFAULT_PROOF_SERVER_URL, type Session, readSession } from './midnight/providers';
 import { contractEditable, settings } from './midnight/settings';
 import { NETWORKS, connectWallet, defaultNetworkId, findWallets, fixedNetworkId, networkLabel } from './midnight/wallet';
@@ -101,7 +103,7 @@ function Welcome({ onConnected }: { onConnected: (s: Session) => void }) {
       progress(`Approve the connection in ${w.name}.`);
       const api = await connectWallet(w, networkId);
       const proving = { mode: settings.proving.get(), proofServerUrl: settings.proofServerUrl.get(DEFAULT_PROOF_SERVER_URL) };
-      onConnected(await readSession(api, '', proving));
+      onConnected(await readSession(api, proving));
     });
 
   const payee = readPayLink();
@@ -202,10 +204,19 @@ function Unlock({
         checkPassphrase(passphrase);
         if (passphrase !== repeat) throw new Error('The two passphrases are not the same.');
       }
-      await unlockPrivateState(connected.coinPublicKey, passphrase);
+      // One Argon2id run (1 to 2 s) gives the note key and the store
+      // password. After this, nothing keeps the passphrase: the session
+      // holds only the store password.
+      const stretched = await stretchPassphrase(passphrase, hexToBytes(connected.coinPublicKey));
+      const storePassword = storePasswordFromStretched(stretched);
+      const main = noteKeyFromStretched(stretched);
+      stretched.fill(0);
+      await unlockPrivateState(connected.coinPublicKey, storePassword, passphrase);
       settings.hasStore.set(connected.coinPublicKey);
-      const session = { ...connected, passphrase };
-      onUnlocked(session, await loadNoteKeys(session));
+      const session = { ...connected, storePassword };
+      setPassphrase('');
+      setRepeat('');
+      onUnlocked(session, await loadNoteKeys(session, main));
     });
   return (
     <Card className="space-y-5">

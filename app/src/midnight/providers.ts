@@ -13,6 +13,7 @@ import type { ConnectedAPI } from '@midnightntwrk/dapp-connector-api';
 import { dappConnectorProofProvider } from '@midnight-ntwrk/midnight-js-dapp-connector-proof-provider';
 import { FetchZkConfigProvider } from '@midnight-ntwrk/midnight-js-fetch-zk-config-provider';
 import { httpClientProofProvider } from '@midnight-ntwrk/midnight-js-http-client-proof-provider';
+import { connectAllowed } from './csp';
 import { indexerPublicDataProvider } from '@midnight-ntwrk/midnight-js-indexer-public-data-provider';
 import { CostModel, Transaction } from '@midnight-ntwrk/midnight-js-protocol/v9';
 import {
@@ -77,7 +78,11 @@ export type Session = {
   unshieldedAddress: string;
   indexerUri: string;
   indexerWsUri: string;
-  passphrase: string;
+  /**
+   * The password of the private state store (private-state.ts). Not the
+   * passphrase: the app forgets the passphrase after the unlock.
+   */
+  storePassword: string;
   proving: Proving;
   /**
    * The proof server in the wallet settings, if the wallet tells it
@@ -87,10 +92,19 @@ export type Session = {
 };
 
 /** Reads the keys and the indexer of the connected wallet. */
-export async function readSession(api: ConnectedAPI, passphrase: string, proving: Proving): Promise<Session> {
+export async function readSession(api: ConnectedAPI, proving: Proving): Promise<Session> {
   const config = await api.getConfiguration();
   const { shieldedCoinPublicKey, shieldedEncryptionPublicKey } = await api.getShieldedAddresses();
   const { unshieldedAddress } = await api.getUnshieldedAddress();
+  const indexerUri = import.meta.env.VITE_INDEXER_URI ?? config.indexerUri;
+  const indexerWsUri = import.meta.env.VITE_INDEXER_WS_URI ?? config.indexerWsUri;
+  for (const url of [indexerUri, indexerWsUri]) {
+    if (!connectAllowed(url)) {
+      throw new Error(
+        `Your wallet uses the indexer ${url}. This site can connect only to an indexer of Midnight or Blockfrost, or to an indexer on your computer.`,
+      );
+    }
+  }
   return {
     api,
     networkId: config.networkId,
@@ -98,9 +112,9 @@ export async function readSession(api: ConnectedAPI, passphrase: string, proving
     coinPublicKey: parseCoinPublicKeyToHex(shieldedCoinPublicKey, config.networkId),
     encryptionPublicKey: parseEncPublicKeyToHex(shieldedEncryptionPublicKey, config.networkId),
     unshieldedAddress,
-    indexerUri: import.meta.env.VITE_INDEXER_URI ?? config.indexerUri,
-    indexerWsUri: import.meta.env.VITE_INDEXER_WS_URI ?? config.indexerWsUri,
-    passphrase,
+    indexerUri,
+    indexerWsUri,
+    storePassword: '',
     proving,
     walletProverUri: config.proverServerUri || undefined,
   };
@@ -131,7 +145,12 @@ async function walletCall<T>(what: string, call: () => Promise<T>): Promise<T> {
 }
 
 async function proofProviderFor<C extends string>(s: Session, zk: ZKConfigProvider<C>): Promise<ProofProvider> {
-  if (s.proving.mode === 'local') return httpClientProofProvider(s.proving.proofServerUrl, zk);
+  if (s.proving.mode === 'local') {
+    if (!connectAllowed(s.proving.proofServerUrl)) {
+      throw new Error(`This site can send proofs only to a proof server on your computer (localhost or 127.0.0.1), not to ${s.proving.proofServerUrl}.`);
+    }
+    return httpClientProofProvider(s.proving.proofServerUrl, zk);
+  }
   // Not all wallets can make proofs (for example, Lace before 2.1.0).
   if (typeof s.api.getProvingProvider !== 'function') {
     throw new Error('Your wallet cannot make proofs. In Settings, under "Private proofs", choose a proof server on your computer.');
@@ -173,7 +192,7 @@ export async function buildProviders<C extends string = string>(s: Session, zkPa
     return id;
   });
   return {
-    privateStateProvider: openPrivateState(s.coinPublicKey, s.passphrase),
+    privateStateProvider: openPrivateState(s.coinPublicKey, s.storePassword),
     publicDataProvider,
     zkConfigProvider,
     proofProvider: await proofProviderFor(s, zkConfigProvider),

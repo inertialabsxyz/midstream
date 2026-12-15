@@ -7,14 +7,7 @@
     <meta name="description" content="Private, confidential payments on Midnight. Lock shielded tokens in a vault that releases to the payee over time. Only the payer and the payee can see the amounts, the parties and the dates." />
     <link rel="icon" type="image/svg+xml" href="/midstream-icon-dark-midstream-icon-dark.svg" media="(prefers-color-scheme: dark)" />
     <link rel="icon" type="image/svg+xml" href="/midstream-icon-light.svg" media="(prefers-color-scheme: light)" />
-    <script>
-      // The theme before the first paint (src/theme.ts).
-      try {
-        var t = localStorage.getItem('midstream-app:theme');
-        if (t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches))
-          document.documentElement.classList.add('dark');
-      } catch (e) {}
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body class="text-moss-900 antialiased">
     <div id="root"></div>
