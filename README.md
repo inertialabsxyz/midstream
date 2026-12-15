@@ -68,7 +68,7 @@ wallet). See `ui/README.md`.
 
 | Command | What it does |
 |---|---|
-| `make ui-dev` | Start the UI dev server on http://localhost:5173 |
+| `make ui-dev` | Start the UI dev server on `localhost:5173` |
 | `make ui-build` | Build the static site in `ui/dist` |
 | `make proof-up`, `make proof-down` | Start or stop only the proof server |
 
@@ -79,7 +79,7 @@ live at https://midstream.inertialabs.xyz. See `app/README.md`.
 
 | Command | What it does |
 |---|---|
-| `make app-dev` | Start the customer app dev server on http://localhost:5174 |
+| `make app-dev` | Start the customer app dev server on `localhost:5174` |
 | `make app-build` | Build the static site in `app/dist` |
 | `make app-deploy` | Build here and deploy to a Vercel Preview deployment |
 | `make app-deploy-prod` | Build here and deploy to Vercel Production (all changes must be committed) |
