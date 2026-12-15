@@ -51,6 +51,12 @@ export type VaultCall = {
   raw: Uint8Array;
   /** The zswap start and end index of the transaction in the commitment tree. */
   zswap: { start: number; end: number };
+  /**
+   * The segment ids whose fallible part failed (empty if the transaction
+   * succeeded entirely). The ledger did not apply the fallible transcript or
+   * the fallible offer of these segments.
+   */
+  failedSegments: number[];
 };
 
 const ACTIONS = `subscription ($address: HexEncoded!) {
@@ -58,7 +64,7 @@ const ACTIONS = `subscription ($address: HexEncoded!) {
     __typename
     ... on ContractCall {
       entryPoint
-      transaction { hash block { height timestamp } ... on RegularTransaction { identifiers raw zswapStartIndex zswapEndIndex } }
+      transaction { hash block { height timestamp } ... on RegularTransaction { identifiers raw zswapStartIndex zswapEndIndex transactionResult { status segments { id success } } } }
     }
   }
 }`;
@@ -69,10 +75,42 @@ const hexBytes = (hex: string): Uint8Array => {
   return out;
 };
 
+/** The result of a transaction, as the indexer gives it. */
+export type TxResult = { status: string; segments?: readonly { id: number; success: boolean }[] | null };
+
 type Action = {
   __typename: string;
   entryPoint?: string;
-  transaction?: { hash: string; block: { height: number; timestamp?: number }; identifiers?: string[]; raw?: string; zswapStartIndex?: number; zswapEndIndex?: number };
+  transaction?: {
+    hash: string;
+    block: { height: number; timestamp?: number };
+    identifiers?: string[];
+    raw?: string;
+    zswapStartIndex?: number;
+    zswapEndIndex?: number;
+    transactionResult?: TxResult | null;
+  };
+};
+
+/**
+ * The segment ids whose fallible part failed, from the result of a
+ * transaction. Undefined if the transaction failed entirely: the ledger did
+ * not apply it. Throws if the indexer gives no result, or a result that this
+ * function does not know, because then the scan cannot know what the ledger
+ * applied.
+ */
+export const failedSegmentsOf = (result: TxResult | null | undefined, txId = 'the transaction'): number[] | undefined => {
+  switch (result?.status) {
+    case 'SUCCESS':
+      return [];
+    case 'FAILURE':
+      return undefined;
+    case 'PARTIAL_SUCCESS':
+      if (!result.segments) throw new Error(`${txId}: partial success, but the indexer gives no segments`);
+      return result.segments.filter((x) => !x.success).map((x) => x.id);
+    default:
+      throw new Error(`${txId}: unknown transaction result ${JSON.stringify(result?.status)}`);
+  }
 };
 
 /**
@@ -102,8 +140,15 @@ export async function vaultCalls(
             if (errors?.length) return reject(new Error(`Indexer: ${errors[0]!.message}`));
             const a = data?.contractActions;
             if (a?.__typename === 'ContractCall' && a.entryPoint !== undefined && a.transaction?.raw) {
+              let failedSegments: number[] | undefined;
+              try {
+                failedSegments = failedSegmentsOf(a.transaction.transactionResult, a.transaction.hash);
+              } catch (e) {
+                return reject(e);
+              }
+              // A transaction that failed entirely changed nothing: ignore it.
               const raw = hexBytes(a.transaction.raw);
-              calls.push({
+              if (failedSegments !== undefined) calls.push({
                 entryPoint: a.entryPoint,
                 txId: a.transaction.identifiers?.[0] ?? a.transaction.hash,
                 identifiers: a.transaction.identifiers ?? [],
@@ -112,6 +157,7 @@ export async function vaultCalls(
                 tx: Transaction.deserialize('signature', 'proof', 'binding', raw),
                 raw,
                 zswap: { start: a.transaction.zswapStartIndex ?? -1, end: a.transaction.zswapEndIndex ?? -1 },
+                failedSegments,
               });
             }
             clearTimeout(timer);
@@ -128,47 +174,68 @@ export async function vaultCalls(
   return calls;
 }
 
-/** True if the decoded transaction has an output with this commitment. */
-const hasOutput = (tx: unknown, commitment: string): boolean => {
+/**
+ * True if the decoded transaction has an output with this commitment. Ignores
+ * the fallible offers of `failedSegments`: the ledger did not apply them.
+ */
+const hasOutput = (tx: unknown, commitment: string, failedSegments: readonly number[] = []): boolean => {
   type Offer = { outputs: readonly { commitment: string }[] };
   const t = tx as { guaranteedOffer?: Offer; fallibleOffer?: Map<number, Offer> };
-  const offers = [t.guaranteedOffer, ...(t.fallibleOffer?.values() ?? [])].filter((o): o is Offer => o !== undefined);
+  const fallible = [...(t.fallibleOffer ?? new Map<number, Offer>())].filter(([id]) => !failedSegments.includes(id)).map(([, o]) => o);
+  const offers = [t.guaranteedOffer, ...fallible].filter((o): o is Offer => o !== undefined);
   return offers.some((o) => o.outputs.some((x) => x.commitment === commitment));
 };
 
 type Push = { push: { value: { tag: string; content?: { value: Uint8Array[]; alignment: { tag: string; value?: { tag: string; length?: number } }[] } } } };
 
-/** The bytes of each cell that the public transcript of `entryPoint` in `tx` pushes, padded to their length. */
-export const transcriptCells = (tx: unknown, entryPoint: string): Uint8Array[][] => {
+/**
+ * The programs of the public transcripts of `entryPoint` in `tx` that the
+ * ledger applied: for each call, the guaranteed transcript, then the fallible
+ * transcript. The key of an intent is its segment id. If the fallible part of
+ * a segment in `failedSegments` failed, its fallible transcripts are not
+ * applied, so this function ignores them.
+ */
+const appliedPrograms = (tx: unknown, entryPoint: string, failedSegments: readonly number[]): unknown[][] => {
   type Call = { entryPoint?: string; guaranteedTranscript?: { program: unknown[] }; fallibleTranscript?: { program: unknown[] } };
   const intents = (tx as { intents?: Map<number, { actions: Call[] }> }).intents;
-  const out: Uint8Array[][] = [];
-  for (const intent of intents?.values() ?? []) {
+  const out: unknown[][] = [];
+  for (const [segment, intent] of intents ?? []) {
     for (const a of intent.actions) {
       if (a.entryPoint !== entryPoint) continue;
-      for (const t of [a.guaranteedTranscript, a.fallibleTranscript]) {
-        for (const op of t?.program ?? []) {
-          if (typeof op !== 'object' || op === null || !('push' in op)) {
-            out.push([]); // keeps the position of a non-push op (for claimTime)
-            continue;
-          }
-          const v = (op as Push).push.value;
-          if (v.tag !== 'cell' || v.content === undefined) {
-            out.push([]);
-            continue;
-          }
-          out.push(
-            // The ledger drops the trailing zero bytes of a value; put them back.
-            v.content.value.map((x, k) => {
-              const a = v.content!.alignment[k]?.value;
-              const len = a?.tag === 'bytes' && a.length !== undefined ? Math.max(a.length, x.length) : x.length;
-              const b = new Uint8Array(len);
-              b.set(x);
-              return b;
-            }),
-          );
-        }
+      out.push(a.guaranteedTranscript?.program ?? []);
+      if (!failedSegments.includes(segment)) out.push(a.fallibleTranscript?.program ?? []);
+    }
+  }
+  return out;
+};
+
+/**
+ * The bytes of each cell that the applied public transcript of `entryPoint`
+ * in `tx` pushes, padded to their length (see appliedPrograms).
+ */
+export const transcriptCells = (tx: unknown, entryPoint: string, failedSegments: readonly number[] = []): Uint8Array[][] => {
+  const out: Uint8Array[][] = [];
+  for (const program of appliedPrograms(tx, entryPoint, failedSegments)) {
+    for (const op of program) {
+      if (typeof op !== 'object' || op === null || !('push' in op)) {
+        out.push([]); // keeps the position of a non-push op (for claimTime)
+        continue;
       }
+      const v = (op as Push).push.value;
+      if (v.tag !== 'cell' || v.content === undefined) {
+        out.push([]);
+        continue;
+      }
+      out.push(
+        // The ledger drops the trailing zero bytes of a value; put them back.
+        v.content.value.map((x, k) => {
+          const a = v.content!.alignment[k]?.value;
+          const len = a?.tag === 'bytes' && a.length !== undefined ? Math.max(a.length, x.length) : x.length;
+          const b = new Uint8Array(len);
+          b.set(x);
+          return b;
+        }),
+      );
     }
   }
   return out;
@@ -176,33 +243,33 @@ export const transcriptCells = (tx: unknown, entryPoint: string): Uint8Array[][]
 
 const eq = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-/** True if the public transcript of `entryPoint` in `tx` pushes `value` (for example a nullifier). */
-export const transcriptHas = (tx: unknown, entryPoint: string, value: Uint8Array): boolean =>
-  transcriptCells(tx, entryPoint).some((cells) => cells.some((c) => eq(c, value)));
+/** True if the applied public transcript of `entryPoint` in `tx` pushes `value` (for example a nullifier). */
+export const transcriptHas = (tx: unknown, entryPoint: string, value: Uint8Array, failedSegments: readonly number[] = []): boolean =>
+  transcriptCells(tx, entryPoint, failedSegments).some((cells) => cells.some((c) => eq(c, value)));
 
 /**
  * The value `now` of a claim (or cancel), from its public transcript.
  * checkNow has two time checks: blockTimeGte(now), then
  * blockTimeLt(now + maxNowDelay()). Each pushes its time as an 8-byte
  * little-endian cell just before its `lt` operation.
+ *
+ * midnight-js can put some or all operations of a call in the fallible
+ * transcript. Thus this function reads the guaranteed transcript, then the
+ * fallible transcript, as transcriptCells does, and ignores the fallible
+ * transcript of a segment in `failedSegments`. It reads each part
+ * separately, so the operation before an `lt` is always in the same part.
  */
-export const callTime = (tx: unknown, entryPoint: 'claim' | 'cancel'): bigint => {
-  type Call = { entryPoint?: string; guaranteedTranscript?: { program: unknown[] } };
-  const intents = (tx as { intents?: Map<number, { actions: Call[] }> }).intents;
+export const callTime = (tx: unknown, entryPoint: 'claim' | 'cancel', failedSegments: readonly number[] = []): bigint => {
   const times: bigint[] = [];
-  for (const intent of intents?.values() ?? []) {
-    for (const a of intent.actions) {
-      if (a.entryPoint !== entryPoint) continue;
-      const ops = a.guaranteedTranscript?.program ?? [];
-      ops.forEach((op, i) => {
-        if (op !== 'lt') return;
-        const prev = ops[i - 1] as Push | undefined;
-        const c = prev?.push?.value?.content;
-        if (c?.alignment[0]?.value?.tag !== 'bytes' || c.alignment[0].value.length !== 8) throw new Error('Unexpected transcript: no 8-byte time before lt');
-        const b = c.value[0]!;
-        times.push(b.reduceRight((acc, x) => (acc << 8n) | BigInt(x), 0n));
-      });
-    }
+  for (const ops of appliedPrograms(tx, entryPoint, failedSegments)) {
+    ops.forEach((op, i) => {
+      if (op !== 'lt') return;
+      const prev = ops[i - 1] as Push | undefined;
+      const c = prev?.push?.value?.content;
+      if (c?.alignment[0]?.value?.tag !== 'bytes' || c.alignment[0].value.length !== 8) throw new Error('Unexpected transcript: no 8-byte time before lt');
+      const b = c.value[0]!;
+      times.push(b.reduceRight((acc, x) => (acc << 8n) | BigInt(x), 0n));
+    });
   }
   const delay = privateVaultsPureCircuits.maxNowDelay();
   if (times.length !== 2 || times[1] !== times[0]! + delay) {
@@ -256,15 +323,15 @@ export function followVault(
   for (;;) {
     const nf = nullifierOf(note);
     if (!ledger.nullifiers.member(nf)) return { status: 'open', note, coinIndex, claims, history };
-    const spender = calls.find((c) => (c.entryPoint === 'claim' || c.entryPoint === 'cancel') && transcriptHas(c.tx, c.entryPoint, nf));
+    const spender = calls.find((c) => (c.entryPoint === 'claim' || c.entryPoint === 'cancel') && transcriptHas(c.tx, c.entryPoint, nf, c.failedSegments));
     if (spender === undefined) throw new Error('The nullifier of the note is spent, but no claim or cancel has it');
     if (spender.entryPoint === 'cancel') {
       // The cancel pays what is released at its `now` minus the claimed amount, and the rest back.
-      const released = releasedAt(note, callTime(spender.tx, 'cancel'));
+      const released = releasedAt(note, callTime(spender.tx, 'cancel', spender.failedSegments));
       history.push(eventOf(spender, 'cancel', released - note.claimed, note.total - released));
       return { status: 'cancelled', closedBy: spender.txId, claims, history };
     }
-    const now = callTime(spender.tx, 'claim');
+    const now = callTime(spender.tx, 'claim', spender.failedSegments);
     const next = noteAfterClaim(note, now);
     claims += 1;
     history.push(eventOf(spender, 'claim', releasedAt(note, now) - note.claimed, 0n));
@@ -312,7 +379,7 @@ export async function findVaultsOnChain(
   const out: ChainVault[] = [];
   for (const f of found) {
     const commitment = contractCoinCommitment(f.note.coin, contractAddress);
-    const call = calls.find((c) => c.entryPoint === 'createVault' && hasOutput(c.tx, commitment));
+    const call = calls.find((c) => c.entryPoint === 'createVault' && hasOutput(c.tx, commitment, c.failedSegments));
     if (call === undefined) throw new Error('No createVault transaction has the coin of a found note');
     const firstCoinIndex = coinIndexInTx(call.tx as never, call.zswap, f.note.coin, contractAddress, call.txId);
     const state = followVault(ledger, calls, contractAddress, { note: f.note, coinIndex: firstCoinIndex });

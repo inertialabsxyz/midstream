@@ -20,7 +20,7 @@ import {
   nullifierOf,
 } from '../../contracts';
 import { simCoin } from './coins.js';
-import { callTime } from '../private-vault-scan.js';
+import { callTime, failedSegmentsOf, transcriptHas } from '../private-vault-scan.js';
 import { assertNotInPublicState, findInPublicState } from './privacy.js';
 import { Sim, expectRejects, shieldedOutputs, shieldedPaidByRecipient, shieldedSpent } from './sim.js';
 
@@ -600,6 +600,80 @@ describe('private vault (in memory)', () => {
       expect(callTime(asTx('claim', claimed.transcript), 'claim')).toBe(START + 333n);
       const cancelled = await sim.at(START + 700n).call('cancel', START + 650n);
       expect(callTime(asTx('cancel', cancelled.transcript), 'cancel')).toBe(START + 650n);
+    });
+
+    it('callTime reads `now` when the transcript is fully or partly fallible', async () => {
+      const sim = await deploy();
+      await createVault(sim);
+      const claimed = await claimAt2(sim, START + 400n, START + 333n);
+      const program = claimed.transcript as unknown[];
+      const asTx = (guaranteed: unknown[] | undefined, fallible: unknown[] | undefined) => ({
+        intents: new Map([
+          [
+            1,
+            {
+              actions: [
+                {
+                  entryPoint: 'claim',
+                  guaranteedTranscript: guaranteed && { program: guaranteed },
+                  fallibleTranscript: fallible && { program: fallible },
+                },
+              ],
+            },
+          ],
+        ]),
+      });
+      // Fully fallible: no guaranteed transcript.
+      expect(callTime(asTx(undefined, program), 'claim')).toBe(START + 333n);
+      // Split after the first `lt`: one time check in each part.
+      const split = program.indexOf('lt') + 1;
+      expect(split).toBeGreaterThan(0);
+      expect(callTime(asTx(program.slice(0, split), program.slice(split)), 'claim')).toBe(START + 333n);
+      // The time checks must not be read two times.
+      expect(() => callTime(asTx(program, program), 'claim')).toThrow('Expected the time checks');
+    });
+
+    it('ignores the fallible transcript of a segment that failed', async () => {
+      const sim = await deploy();
+      await createVault(sim);
+      const note = sim.privateState.note!;
+      const claimed = await claimAt2(sim, START + 400n, START + 333n);
+      const program = claimed.transcript as unknown[];
+      // A fully fallible claim in segment 1 (the key of an intent is its segment id).
+      const tx = {
+        intents: new Map([[1, { actions: [{ entryPoint: 'claim', guaranteedTranscript: { program: [] }, fallibleTranscript: { program } }] }]]),
+      };
+      const nf = nullifierOf(note);
+      // Segment 1 succeeded (or only another segment failed): the claim is applied.
+      for (const failed of [[], [2]]) {
+        expect(transcriptHas(tx, 'claim', nf, failed)).toBe(true);
+        expect(callTime(tx, 'claim', failed)).toBe(START + 333n);
+      }
+      // Segment 1 failed: the ledger did not spend the nullifier, so followVault must not select this call.
+      expect(transcriptHas(tx, 'claim', nf, [1])).toBe(false);
+      expect(() => callTime(tx, 'claim', [1])).toThrow('found []');
+    });
+
+    it('failedSegmentsOf reads the result of a transaction from the indexer', () => {
+      expect(failedSegmentsOf({ status: 'SUCCESS' })).toEqual([]);
+      expect(failedSegmentsOf({ status: 'SUCCESS', segments: null })).toEqual([]);
+      expect(
+        failedSegmentsOf({
+          status: 'PARTIAL_SUCCESS',
+          segments: [
+            { id: 0, success: true },
+            { id: 1, success: false },
+            { id: 2, success: true },
+            { id: 3, success: false },
+          ],
+        }),
+      ).toEqual([1, 3]);
+      // Failed entirely: the ledger applied nothing, so the scan ignores the call.
+      expect(failedSegmentsOf({ status: 'FAILURE' })).toBeUndefined();
+      // The scan cannot know what the ledger applied: it stops.
+      expect(() => failedSegmentsOf({ status: 'PARTIAL_SUCCESS', segments: null }, 'tx1')).toThrow('tx1: partial success');
+      expect(() => failedSegmentsOf(undefined, 'tx1')).toThrow('unknown transaction result');
+      expect(() => failedSegmentsOf({ status: '%future added value' })).toThrow('unknown transaction result');
     });
 
     it('rejects a time at which nothing is due', () => {
